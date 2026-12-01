@@ -198,35 +198,37 @@ test('affiche les totaux par moyen de paiement du jour et du mois', async ({ pag
   await expectPaymentTotals(dailySummary, /^20,50\s*€$/)
 })
 
-test('enregistre et retrouve la note de chaque journée sans vente', async ({ page }) => {
+test('enregistre automatiquement la note de chaque journée sans vente', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-07-08T10:00:00Z'))
-  await installApiMock(page)
+  const { dailyNotes } = await installApiMock(page)
   await loginThroughUi(page)
 
   const noteField = page.getByRole('textbox', { name: 'Note de la journée' })
-  const saveButton = page.getByRole('button', { name: 'Enregistrer la note' })
+  const savedMessage = page.getByText('Note enregistrée.', { exact: true })
   const note = 'Prévoir de la monnaie pour demain.'
+  const updatedNote = `${note}\nVérifier le fond de caisse.`
 
   await expect(page.getByRole('heading', { name: "Aucune vente aujourd'hui" })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enregistrer la note' })).toHaveCount(0)
   await expect(noteField).toHaveValue('')
   await noteField.fill(note)
-  await saveButton.click()
-  await expect(page.getByText('Note enregistrée.', { exact: true })).toBeVisible()
+  await expect(savedMessage).toBeVisible()
 
+  await noteField.fill(updatedNote)
   await page.getByRole('button', { name: 'Afficher le jour précédent' }).click()
   await expect(page.getByLabel('Journée affichée')).toHaveValue('2026-07-07')
   await expect(page.getByRole('heading', { name: 'Aucune vente le 07/07/2026' })).toBeVisible()
   await expect(noteField).toBeEditable()
   await expect(noteField).toHaveValue('')
+  await expect.poll(() => dailyNotes.get('2026-07-08')).toBe(updatedNote)
 
   await page.getByRole('button', { name: "Aujourd'hui", exact: true }).click()
-  await expect(noteField).toHaveValue(note)
+  await expect(noteField).toHaveValue(updatedNote)
   await page.reload()
-  await expect(noteField).toHaveValue(note)
+  await expect(noteField).toHaveValue(updatedNote)
 
   await noteField.fill('')
-  await saveButton.click()
-  await expect(page.getByText('Note enregistrée.', { exact: true })).toBeVisible()
+  await expect(savedMessage).toBeVisible()
   await page.reload()
   await expect(noteField).toBeEditable()
   await expect(noteField).toHaveValue('')

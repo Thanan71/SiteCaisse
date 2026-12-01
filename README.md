@@ -24,7 +24,7 @@ SiteCaisse est une application de caisse et gestion des ventes pour artisans, co
 - Authentification utilisateur via JWT
 - Gestion des rôles : `dev`, `admin`, `permanent`, `temporaire`
 - Enregistrement des ventes avec ligne d’articles
-- Note partagée dans le résumé des ventes de chaque journée
+- Note partagée avec enregistrement automatique dans le résumé des ventes de chaque journée
 - Filtrage par date et type de paiement
 - Vue synthétique des ventes mensuelles et rapports
 - Interface d’administration accessible aux admins et aux Dev

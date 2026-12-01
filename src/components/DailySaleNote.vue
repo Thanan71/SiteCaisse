@@ -1,5 +1,5 @@
 <template>
-  <form class="daily-sale-note" @submit.prevent="saveNote">
+  <div class="daily-sale-note">
     <div class="form-group">
       <label for="daily-sale-note">Note de la journée</label>
       <textarea
@@ -7,72 +7,51 @@
         v-model="draft"
         rows="3"
         placeholder="Ex. Vente réglée moitié par carte, moitié en espèces."
-        :disabled="savedNote === null || saving"
-        @input="saved = false"
+        :disabled="!loaded"
+        @input="scheduleSave"
+        @blur="saveNote"
       ></textarea>
     </div>
     <p v-if="error" class="note-error" role="alert">{{ error }}</p>
     <p v-if="tooLong" class="note-error" role="alert">La note est limitée à 2 000 caractères.</p>
-    <div class="note-actions">
-      <button
-        v-if="!loading && savedNote === null"
-        type="button"
-        class="btn btn-secondary"
-        @click="loadNote"
-      >
-        Réessayer de charger la note
-      </button>
-      <button
-        v-else
-        type="submit"
-        class="btn btn-primary"
-        :disabled="!canSave"
-      >
-        {{ saving ? 'Enregistrement...' : 'Enregistrer la note' }}
-      </button>
-      <span class="note-feedback" role="status">{{ feedback }}</span>
-    </div>
-  </form>
+    <span class="note-feedback" role="status">{{ feedback }}</span>
+  </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import api from '../services/api'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { fetchDailySaleNote, saveDailySaleNote } from '../services/dailySaleNotes'
 
 const props = defineProps({
   date: { type: String, required: true },
 })
 
 const draft = ref('')
-const savedNote = ref(null)
+const queuedNote = ref(null)
+const loaded = ref(false)
 const loading = ref(true)
 const saving = ref(false)
 const saved = ref(false)
 const error = ref('')
-const url = computed(() => `/api/ventes/notes/${encodeURIComponent(props.date)}`)
+let saveTimeout
+let latestSave
 
 const tooLong = computed(() => Array.from(draft.value).length > 2000)
-const canSave = computed(
-  () =>
-    savedNote.value !== null && !saving.value && !tooLong.value && draft.value !== savedNote.value,
-)
+const canSave = computed(() => loaded.value && !tooLong.value && draft.value !== queuedNote.value)
 const feedback = computed(() => {
   if (loading.value) return 'Chargement de la note...'
+  if (saving.value || (canSave.value && !error.value)) return 'Enregistrement automatique...'
   return saved.value ? 'Note enregistrée.' : ''
 })
-
-function receiveNote(note) {
-  if (typeof note !== 'string') throw new TypeError('Réponse de note invalide')
-  savedNote.value = note
-  draft.value = note
-}
 
 async function loadNote() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get(url.value)
-    receiveNote(data?.note)
+    const note = await fetchDailySaleNote(props.date)
+    queuedNote.value = note
+    draft.value = note
+    loaded.value = true
   } catch (err) {
     error.value = err.response?.data?.error || 'Impossible de charger la note.'
   } finally {
@@ -80,23 +59,53 @@ async function loadNote() {
   }
 }
 
+function scheduleSave() {
+  clearTimeout(saveTimeout)
+  error.value = ''
+  saved.value = false
+  if (canSave.value) saveTimeout = setTimeout(saveNote, 500)
+}
+
 async function saveNote() {
+  clearTimeout(saveTimeout)
   if (!canSave.value) return
 
+  const note = draft.value
+  queuedNote.value = note
   saving.value = true
   error.value = ''
+  const request = saveDailySaleNote(props.date, note)
+  latestSave = request
   try {
-    const { data } = await api.put(url.value, { note: draft.value })
-    receiveNote(data?.note)
-    saved.value = true
+    const persistedNote = await request
+    if (latestSave !== request) return
+    queuedNote.value = persistedNote
+    if (draft.value === note) draft.value = persistedNote
+    saved.value = draft.value === persistedNote
   } catch (err) {
+    if (latestSave !== request) return
+    queuedNote.value = null
     error.value = err.response?.data?.error || 'Impossible d’enregistrer la note.'
   } finally {
-    saving.value = false
+    if (latestSave === request) saving.value = false
   }
 }
 
-onMounted(loadNote)
+function resumeSync() {
+  if (loading.value) return
+  if (loaded.value) void saveNote()
+  else void loadNote()
+}
+
+onMounted(() => {
+  window.addEventListener('online', resumeSync)
+  void loadNote()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('online', resumeSync)
+  void saveNote()
+})
 </script>
 
 <style scoped>
@@ -110,13 +119,6 @@ textarea {
   min-height: 88px;
   font: inherit;
   resize: vertical;
-}
-
-.note-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
 }
 
 .note-error,
