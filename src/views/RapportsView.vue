@@ -156,6 +156,8 @@
                 :total-articles="rapportsStore.rapportMois.total.total_articles"
                 :total-montant="rapportsStore.rapportMois.total.total_montant"
                 :total-cb="rapportsStore.rapportMois.total.total_cb"
+                :total-espece="rapportsStore.monthlyPaymentTotals.total_espece"
+                :total-cheque="rapportsStore.monthlyPaymentTotals.total_cheque"
                 :total-commission="rapportsStore.rapportMois.total.total_commission"
                 :commission-detail="rapportsStore.rapportMois.total.total_commission > 0 && rapportsStore.rapportMois.parametres
                   ? `Taux généraux : Permanent (CB) ${rapportsStore.rapportMois.parametres.commission_cb_permanent}% / Invité (tous paiements) ${rapportsStore.rapportMois.parametres.commission_cb_temporaire}%`
@@ -246,6 +248,8 @@
                 :total-articles="selectedArtisanRapportMoisGroup.summary.total_articles"
                 :total-montant="selectedArtisanRapportMoisGroup.summary.total_montant"
                 :total-cb="selectedArtisanRapportMoisGroup.summary.total_cb"
+                :total-espece="selectedArtisanMonthlyPaymentTotals.total_espece"
+                :total-cheque="selectedArtisanMonthlyPaymentTotals.total_cheque"
                 :total-commission="selectedArtisanRapportMoisGroup.summary.commission_cb"
                 :commission-detail="selectedArtisanCommissionDetail"
                 commission-label-suffix=" totale"
@@ -272,6 +276,7 @@ import { useArtisansStore } from '../store/artisans'
 import { useAuthStore } from '../store/auth'
 import { useRapportsStore } from '../store/rapports'
 import { formatMonthLabel, formatPrice } from '../utils/formatters'
+import { summarizePayments } from '../utils/sales'
 
 const rapportsStore = useRapportsStore()
 const artisansStore = useArtisansStore()
@@ -314,6 +319,10 @@ const selectedArtisanRapportMoisGroup = computed(() => {
     ) || null
   )
 })
+
+const selectedArtisanMonthlyPaymentTotals = computed(() =>
+  summarizePayments(selectedArtisanRapportMoisGroup.value?.ventes ?? []),
+)
 
 const selectedArtisanCommissionDetail = computed(() => {
   const summary = selectedArtisanRapportMoisGroup.value?.summary

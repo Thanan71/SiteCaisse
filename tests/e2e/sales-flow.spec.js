@@ -138,6 +138,66 @@ test('filtre, modifie puis supprime une vente', async ({ page }) => {
   await expect(page.getByText('Aucune vente')).toBeVisible()
 })
 
+test('affiche les totaux par moyen de paiement du jour et du mois', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-07-08T10:00:00Z'))
+  const ventes = [
+    { type: 'CB', date: '2026-07-08', article: 'Bol payé par carte', prices: [10.25] },
+    {
+      type: 'Espece',
+      date: '2026-07-08',
+      article: 'Tasse payée en espèces',
+      prices: [12.25, 8.25],
+    },
+    { type: 'Cheque', date: '2026-07-08', article: 'Vase payé par chèque', prices: [30.75] },
+    { type: 'Espece', date: '2026-07-07', article: 'Soucoupe payée en espèces', prices: [4.25] },
+  ].map(({ type, date, article, prices }, index) => ({
+    id: index + 1,
+    type_paiement: type,
+    date_vente: date,
+    created_at: `${date}T10:00:00Z`,
+    vendeur_nom: 'Admin E2E',
+    articles: prices.map((prix, artisanIndex) => ({
+      id: index * 2 + artisanIndex + 1,
+      article,
+      quantite: 1,
+      prix,
+      artisan_id: artisanIndex + 1,
+    })),
+  }))
+  await installApiMock(page, { ventes })
+  await loginThroughUi(page)
+
+  const dailySummary = page.locator('.global-summary-card').filter({ hasText: 'Résumé du jour' })
+  const monthlySummary = page.locator('.global-summary-card').filter({ hasText: 'Résumé du mois' })
+
+  const expectPaymentTotals = async (card, cashAmount) => {
+    await expect(card).toContainText('Total Espèces')
+    await expect(card).toContainText('Total Chèque')
+    await expect(card.locator('.stat-value-cb')).toHaveText(/^10,25\s*€$/)
+    await expect(card.locator('.stat-value-espece')).toHaveText(cashAmount)
+    await expect(card.locator('.stat-value-cheque')).toHaveText(/^30,75\s*€$/)
+  }
+
+  await expectPaymentTotals(dailySummary, /^20,50\s*€$/)
+  await expect(dailySummary.locator('.stat-value-cb')).toHaveCSS('color', 'rgb(37, 99, 235)')
+  await expect(dailySummary.locator('.stat-value-espece')).toHaveCSS('color', 'rgb(5, 150, 105)')
+  await expect(dailySummary.locator('.stat-value-cheque')).toHaveCSS('color', 'rgb(217, 119, 6)')
+
+  await page.getByRole('button', { name: /Par mois/ }).click()
+  await expectPaymentTotals(monthlySummary, /^24,75\s*€$/)
+
+  await page.getByRole('button', { name: /Toutes les ventes/ }).click()
+  await expect(page.getByText('Soucoupe payée en espèces')).toBeVisible()
+  await page.getByLabel('Type de paiement').selectOption('CB')
+  await page.getByRole('button', { name: /Filtrer/ }).click()
+  await expect(page.getByText('Bol payé par carte')).toBeVisible()
+  await expect(page.getByText('Soucoupe payée en espèces')).toBeHidden()
+  await expect(page.getByText('Vase payé par chèque')).toBeHidden()
+
+  await page.getByRole('button', { name: /Journalier/ }).click()
+  await expectPaymentTotals(dailySummary, /^20,50\s*€$/)
+})
+
 test('affiche le message renvoye par l API quand la connexion echoue', async ({ page }) => {
   await installApiMock(page, { loginSucceeds: false })
 

@@ -231,6 +231,8 @@
           :total-articles="dailySummary.total_articles"
           :total-montant="dailySummary.total_montant"
           :total-cb="dailySummary.total_cb"
+          :total-espece="dailySummary.total_espece"
+          :total-cheque="dailySummary.total_cheque"
           :total-commission="dailySummary.commission_cb"
           :commission-detail="dailySummary.commission_cb > 0 ? `Taux : Permanent ${dailySummary.taux_commission}%` : ''"
           variant="warning"
@@ -277,6 +279,8 @@
             :total-articles="rapportsStore.rapportMois.total.total_articles"
             :total-montant="rapportsStore.rapportMois.total.total_montant"
             :total-cb="rapportsStore.rapportMois.total.total_cb"
+            :total-espece="rapportsStore.monthlyPaymentTotals.total_espece"
+            :total-cheque="rapportsStore.monthlyPaymentTotals.total_cheque"
             :total-commission="rapportsStore.rapportMois.total.total_commission"
             :commission-detail="rapportsStore.rapportMois.total.total_commission > 0 && rapportsStore.rapportMois.parametres
               ? `Taux généraux : Permanent (CB) ${rapportsStore.rapportMois.parametres.commission_cb_permanent}% / Invité (tous paiements) ${rapportsStore.rapportMois.parametres.commission_cb_temporaire}%`
@@ -328,6 +332,7 @@ import VentesTable from '../components/VentesTable.vue'
 import { useRapportsStore } from '../store/rapports'
 import { useVentesStore } from '../store/ventes'
 import { formatDate, formatMonthLabel, formatPrice, getPaymentLabel } from '../utils/formatters'
+import { summarizePayments } from '../utils/sales'
 
 const ventesStore = useVentesStore()
 const rapportsStore = useRapportsStore()
@@ -445,8 +450,10 @@ async function fetchJournalier() {
   await ventesStore.fetchVentes({
     page: 1,
     limit: 1000,
+    allPages: true,
     date_debut: selectedDailyDate.value,
     date_fin: selectedDailyDate.value,
+    type_paiement: '',
   })
 }
 
@@ -558,20 +565,12 @@ const dailySummary = computed(() => {
   const ventes = dailyVentes.value || []
   const total_articles = ventes.reduce((s, v) => s + (Number(v.total_articles) || 0), 0)
   const total_montant = ventes.reduce((s, v) => s + (Number(v.total_montant) || 0), 0)
-  const total_cb = ventes.reduce(
-    (s, v) =>
-      s +
-      (v.type_paiement === 'CB' || v.type_paiement === 'Carte Bancaire'
-        ? Number(v.total_montant) || 0
-        : 0),
-    0,
-  )
   const taux_commission = rapportsStore.rapportMois?.parametres?.commission_cb_permanent || 0
   const commission_cb = 0 // calcul de commission non disponible ici sans règles serveur
   return {
     total_articles,
     total_montant,
-    total_cb,
+    ...summarizePayments(ventes),
     commission_cb,
     taux_commission,
   }

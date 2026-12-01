@@ -91,7 +91,14 @@ function setupApiResponses() {
   const artisanSummary = { total_articles: 2, total_montant: 30 }
   const monthlyRapport = {
     groupes: [
-      allRapports[0],
+      {
+        ...allRapports[0],
+        summary: { ...allRapports[0].summary, total_articles: 2, total_montant: 34.5 },
+        ventes: [
+          ...allRapports[0].ventes,
+          { id: 11, total_montant: 10.5, type_paiement: 'Espece' },
+        ],
+      },
       {
         artisan_id: 2,
         artisan_nom: 'Boutique Bruno',
@@ -108,7 +115,7 @@ function setupApiResponses() {
       },
     ],
     parametres,
-    total: { total_articles: 3, total_cb: 24, total_commission: 1.75, total_montant: 54 },
+    total: { total_articles: 4, total_cb: 24, total_commission: 1.75, total_montant: 64.5 },
   }
 
   api.get.mockImplementation((url) => {
@@ -181,6 +188,9 @@ describe('RapportsView', () => {
     expect(api.get).toHaveBeenCalledWith('/api/rapports')
     expect(wrapper.find('#artisan-select').text()).toContain('Atelier Alice')
     expect(wrapper.find('#artisan-select').text()).toContain('Boutique Bruno (archivé)')
+    const card = wrapper.findComponent('[data-testid="summary-card"]')
+    expect(card.props('totalEspece')).toBeUndefined()
+    expect(card.props('totalCheque')).toBeUndefined()
 
     await findButtonByText(wrapper, 'Télécharger tout').trigger('click')
 
@@ -254,6 +264,9 @@ describe('RapportsView', () => {
 
     await wrapper.find('[data-testid="tab-mensuel"]').trigger('click')
     await flushPromises()
+    const card = wrapper.findComponent('[data-testid="summary-card"]')
+    expect(card.props('totalEspece')).toBe(10.5)
+    expect(card.props('totalCheque')).toBe(30)
     await findButtonByText(wrapper, 'Télécharger le rapport Excel').trigger('click')
 
     expect(exportMonthToExcel).toHaveBeenCalledWith(
@@ -306,6 +319,8 @@ describe('RapportsView', () => {
 
     const card = wrapper.findComponent('[data-testid="summary-card"]')
     expect(card.props('totalCb')).toBe(0)
+    expect(card.props('totalEspece')).toBe(0)
+    expect(card.props('totalCheque')).toBe(30)
     expect(card.props('totalCommission')).toBe(scenario.commission)
     expect(card.props('commissionDetail')).toBe(scenario.detail)
   })

@@ -13,7 +13,9 @@ describe('SummaryCard', () => {
         title: 'Synthese',
         totalArticles: 3,
         totalCb: 24,
+        totalCheque: 0,
         totalCommission: 1.2,
+        totalEspece: 8,
         totalMontant: 32,
         variant: 'success',
       },
@@ -21,6 +23,8 @@ describe('SummaryCard', () => {
 
     expect(summary.text()).toContain('Synthese')
     expect(summary.text()).toContain('32,00')
+    expect(summary.get('.stat-value-espece').text()).toMatch(/8,00\s*€/)
+    expect(summary.get('.stat-value-cheque').text()).toMatch(/0,00\s*€/)
     expect(summary.text()).toContain('Commission artisan')
     expect(summary.classes()).toContain('summary-success')
   })

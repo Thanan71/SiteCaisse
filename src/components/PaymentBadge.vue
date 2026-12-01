@@ -26,16 +26,16 @@ defineProps({
 
 .payment-cb {
   background: #dbeafe;
-  color: #2563eb;
+  color: var(--payment-cb-color);
 }
 
 .payment-espece {
   background: #d1fae5;
-  color: #059669;
+  color: var(--payment-espece-color);
 }
 
 .payment-cheque {
   background: #fef3c7;
-  color: #d97706;
+  color: var(--payment-cheque-color);
 }
 </style>

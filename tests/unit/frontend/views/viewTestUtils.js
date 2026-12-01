@@ -30,6 +30,8 @@ export const commonViewStubs = {
       'totalArticles',
       'totalMontant',
       'totalCb',
+      'totalEspece',
+      'totalCheque',
       'totalCommission',
       'commissionDetail',
     ],

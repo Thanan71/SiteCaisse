@@ -7,6 +7,7 @@
 import { defineStore } from 'pinia'
 import api from '../services/api'
 import { exportVentesToExcel } from '../services/excelService'
+import { summarizePayments } from '../utils/sales'
 
 export const useRapportsStore = defineStore('rapports', {
   state: () => ({
@@ -33,6 +34,11 @@ export const useRapportsStore = defineStore('rapports', {
     /** @property {boolean} loadingMois - Indicateur de chargement pour un mois spécifique. */
     loadingMois: false,
   }),
+
+  getters: {
+    monthlyPaymentTotals: (state) =>
+      summarizePayments((state.rapportMois?.groupes ?? []).flatMap((groupe) => groupe.ventes)),
+  },
 
   actions: {
     /**

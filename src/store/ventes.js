@@ -8,6 +8,8 @@
 import { defineStore } from 'pinia'
 import api from '../services/api'
 
+const latestFetchByStore = new WeakMap()
+
 export const useVentesStore = defineStore('ventes', {
   state: () => ({
     /** @property {Array} ventes - Liste des ventes de la page courante. */
@@ -65,9 +67,13 @@ export const useVentesStore = defineStore('ventes', {
      * @param {string} [options.date_debut] - Filtre date début.
      * @param {string} [options.date_fin] - Filtre date fin.
      * @param {string} [options.type_paiement] - Filtre type de paiement.
+     * @param {boolean} [options.allPages=false] - Charge aussi les pages suivantes.
      * @returns {Promise<void>}
      */
     async fetchVentes(options = {}) {
+      const request = Symbol()
+      latestFetchByStore.set(this, request)
+      const isLatestFetch = () => latestFetchByStore.get(this) === request
       this.loading = true
       this.error = null
       try {
@@ -83,14 +89,30 @@ export const useVentesStore = defineStore('ventes', {
         if (filters.date_fin) params.date_fin = filters.date_fin
         if (filters.type_paiement) params.type_paiement = filters.type_paiement
 
-        const response = await api.get('/api/ventes', { params })
-        this.ventes = response.data.ventes
-        this.pagination = response.data.pagination
+        const { data } = await api.get('/api/ventes', { params })
+        const { pagination } = data
+        let ventes = data.ventes
+        if (options.allPages && params.page < pagination.totalPages) {
+          ventes = [...ventes]
+          for (let page = params.page + 1; page <= pagination.totalPages; page++) {
+            if (!isLatestFetch()) return
+            const response = await api.get('/api/ventes', { params: { ...params, page } })
+            ventes.push(...response.data.ventes)
+          }
+        }
+
+        if (!isLatestFetch()) return
+        this.ventes = ventes
+        this.pagination = pagination
       } catch (error) {
+        if (!isLatestFetch()) return
         this.error = error.response?.data?.error || 'Erreur lors du chargement des ventes'
         throw error
       } finally {
-        this.loading = false
+        if (isLatestFetch()) {
+          latestFetchByStore.delete(this)
+          this.loading = false
+        }
       }
     },
 

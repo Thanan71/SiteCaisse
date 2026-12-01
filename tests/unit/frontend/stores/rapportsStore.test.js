@@ -19,6 +19,31 @@ beforeEach(() => {
 import { useRapportsStore } from '../../../../src/store/rapports'
 
 describe('rapports store', () => {
+  it('additionne les fragments de la même vente dans le résumé mensuel', async () => {
+    api.get.mockResolvedValueOnce({
+      data: {
+        groupes: [
+          { ventes: [{ id: 1, total_montant: 10.1, type_paiement: 'Espece' }] },
+          {
+            ventes: [
+              { id: 1, total_montant: 5.2, type_paiement: 'Espece' },
+              { id: 2, total_montant: 4.5, type_paiement: 'Cheque' },
+            ],
+          },
+        ],
+      },
+    })
+    const store = useRapportsStore()
+
+    expect(store.monthlyPaymentTotals).toEqual({ total_cb: 0, total_espece: 0, total_cheque: 0 })
+    await store.fetchRapportByMonth('2026-07')
+    expect(store.monthlyPaymentTotals).toEqual({
+      total_cb: 0,
+      total_espece: 15.3,
+      total_cheque: 4.5,
+    })
+  })
+
   it('charge les rapports globaux, artisan et mensuel', async () => {
     api.get
       .mockResolvedValueOnce({

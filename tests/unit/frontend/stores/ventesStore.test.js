@@ -68,6 +68,53 @@ describe('ventes store', () => {
     expect(api.get).not.toHaveBeenCalled()
   })
 
+  it('charge toutes les pages du journalier sans appliquer le filtre de paiement actif', async () => {
+    const pagination = { page: 1, limit: 1, total: 2, totalPages: 2 }
+    api.get
+      .mockResolvedValueOnce({ data: { ventes: [{ id: 1 }], pagination } })
+      .mockResolvedValueOnce({
+        data: { ventes: [{ id: 2 }], pagination: { ...pagination, page: 2 } },
+      })
+    const store = useVentesStore()
+    store.filters.type_paiement = 'CB'
+
+    await store.fetchVentes({
+      page: 1,
+      limit: 1,
+      allPages: true,
+      date_debut: '2026-07-08',
+      date_fin: '2026-07-08',
+      type_paiement: '',
+    })
+
+    expect(api.get).toHaveBeenLastCalledWith('/api/ventes', {
+      params: { page: 2, limit: 1, date_debut: '2026-07-08', date_fin: '2026-07-08' },
+    })
+    expect(store.ventes).toEqual([{ id: 1 }, { id: 2 }])
+    expect(store.filters.type_paiement).toBe('CB')
+  })
+
+  it('conserve les ventes du dernier chargement si une ancienne journée finit après', async () => {
+    const pagination = { page: 1, limit: 1, total: 2, totalPages: 2 }
+    const { promise: nextPage, resolve: resolveNextPage } = Promise.withResolvers()
+    api.get
+      .mockResolvedValueOnce({ data: { ventes: [{ id: 1 }], pagination } })
+      .mockReturnValueOnce(nextPage)
+      .mockResolvedValueOnce({
+        data: { ventes: [{ id: 3 }], pagination: { ...pagination, total: 1, totalPages: 1 } },
+      })
+    const store = useVentesStore()
+
+    const previousRequest = store.fetchVentes({ page: 1, limit: 1, allPages: true })
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    await store.fetchVentes({ page: 1, limit: 1 })
+    resolveNextPage({ data: { ventes: [{ id: 2 }], pagination: { ...pagination, page: 2 } } })
+    await previousRequest
+
+    expect(store.ventes).toEqual([{ id: 3 }])
+    expect(store.loading).toBe(false)
+  })
+
   it('ajoute, modifie et supprime une vente puis recharge la liste', async () => {
     api.post.mockResolvedValueOnce({ data: { id: 1 } })
     api.put.mockResolvedValueOnce({ data: { message: 'ok' } })

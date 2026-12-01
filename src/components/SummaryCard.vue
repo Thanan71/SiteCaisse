@@ -14,6 +14,14 @@
         <span class="stat-label">Total CB</span>
         <span class="stat-value stat-value-cb">{{ formatPrice(totalCb) }}</span>
       </div>
+      <div v-if="totalEspece !== null" class="stat">
+        <span class="stat-label">Total Espèces</span>
+        <span class="stat-value stat-value-espece">{{ formatPrice(totalEspece) }}</span>
+      </div>
+      <div v-if="totalCheque !== null" class="stat">
+        <span class="stat-label">Total Chèque</span>
+        <span class="stat-value stat-value-cheque">{{ formatPrice(totalCheque) }}</span>
+      </div>
       <div v-if="totalCommission > 0" class="stat">
         <span class="stat-label">Commission{{ commissionLabelSuffix }}</span>
         <span class="stat-value stat-value-commission">{{ formatPrice(totalCommission) }}</span>
@@ -34,6 +42,8 @@ const props = defineProps({
   totalArticles: { type: Number, default: 0 },
   totalMontant: { type: Number, default: 0 },
   totalCb: { type: Number, default: 0 },
+  totalEspece: { type: Number, default: null },
+  totalCheque: { type: Number, default: null },
   totalCommission: { type: Number, default: 0 },
   commissionDetail: { type: String, default: '' },
   commissionLabelSuffix: { type: String, default: '' },
@@ -103,7 +113,15 @@ const variantClass = computed(() => {
 }
 
 .stat-value-cb {
-  color: #2563eb;
+  color: var(--payment-cb-color);
+}
+
+.stat-value-espece {
+  color: var(--payment-espece-color);
+}
+
+.stat-value-cheque {
+  color: var(--payment-cheque-color);
 }
 
 .stat-value-commission {
