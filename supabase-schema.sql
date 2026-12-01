@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS ventes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.vente_notes_journalieres (
+  date_vente DATE PRIMARY KEY,
+  note TEXT NOT NULL CHECK (char_length(note) <= 2000)
+);
+
 CREATE TABLE IF NOT EXISTS vente_articles (
   id SERIAL PRIMARY KEY,
   vente_id INTEGER NOT NULL REFERENCES ventes(id) ON DELETE CASCADE,
@@ -132,6 +137,9 @@ REVOKE ALL ON TABLE users, suggestions FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE users_id_seq, suggestions_id_seq FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE users, suggestions TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE users_id_seq, suggestions_id_seq TO service_role;
+ALTER TABLE public.vente_notes_journalieres ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.vente_notes_journalieres FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.vente_notes_journalieres TO service_role;
 ALTER TABLE ventes DISABLE ROW LEVEL SECURITY;
 ALTER TABLE vente_articles DISABLE ROW LEVEL SECURITY;
 ALTER TABLE parametres DISABLE ROW LEVEL SECURITY;

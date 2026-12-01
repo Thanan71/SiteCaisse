@@ -8,6 +8,8 @@ const express = require('express')
 const {
   getAllArtisans,
   getAllVentes,
+  getDailyVenteNote,
+  saveDailyVenteNote,
   createVente,
   updateVente,
   deleteVente,
@@ -18,7 +20,9 @@ const {
   ValidationError,
   parseVentesListQuery,
   validateCreateVentePayload,
+  validateDailyNotePayload,
   validateUpdateVentePayload,
+  validateVenteDate,
 } = require('./services/venteValidationService.cjs')
 
 const router = express.Router()
@@ -31,6 +35,46 @@ function sendValidationError(err, res) {
   res.status(err.statusCode).json({ error: err.message })
   return true
 }
+
+async function sendDailyNoteError(err, req, res, context) {
+  if (sendValidationError(err, res)) return
+
+  // Les erreurs de la base peuvent reprendre la valeur écrite dans la note.
+  const code =
+    typeof err?.code === 'string' && /^(?:[A-Z0-9]{5}|PGRST\d{3})$/.test(err.code) ? err.code : null
+  const safeError = { message: 'Erreur de note journalière', code }
+  console.error(context, safeError)
+  await logError({
+    user: req.user,
+    err: safeError,
+    context,
+    cible_type: 'vente_note',
+    cible_id: req.params.date,
+    req,
+  })
+  res.status(500).json({ error: 'Erreur serveur' })
+}
+
+router.get('/notes/:date', async (req, res) => {
+  try {
+    const date = validateVenteDate(req.params.date)
+    const note = await getDailyVenteNote(date)
+    res.json({ note })
+  } catch (err) {
+    await sendDailyNoteError(err, req, res, 'ventes.notes.get')
+  }
+})
+
+router.put('/notes/:date', async (req, res) => {
+  try {
+    const date = validateVenteDate(req.params.date)
+    const note = validateDailyNotePayload(req.body)
+    const savedNote = await saveDailyVenteNote(date, note)
+    res.json({ note: savedNote })
+  } catch (err) {
+    await sendDailyNoteError(err, req, res, 'ventes.notes.update')
+  }
+})
 
 /**
  * Récupère l’annuaire des artisans pour la saisie et l’affichage des ventes.

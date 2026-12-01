@@ -24,6 +24,7 @@ SiteCaisse est une application de caisse et gestion des ventes pour artisans, co
 - Authentification utilisateur via JWT
 - Gestion des rôles : `dev`, `admin`, `permanent`, `temporaire`
 - Enregistrement des ventes avec ligne d’articles
+- Note partagée dans le résumé des ventes de chaque journée
 - Filtrage par date et type de paiement
 - Vue synthétique des ventes mensuelles et rapports
 - Interface d’administration accessible aux admins et aux Dev
@@ -92,9 +93,10 @@ PORT=3001
 
 - Pour une nouvelle base, exécuter `supabase-schema.sql` depuis l’éditeur SQL du dashboard Supabase.
 - Pour une base existante, appliquer les migrations 001 à 011 dans l'ordre, puis
-  `supabase-migrations/20261001172633_add_dev_role_and_suggestions.sql`, puis
-  `supabase-migrations/20261001180800_add_suggestions_completed_status_and_author_listing.sql`.
-- Vérifier que les tables `users`, `ventes`, `vente_articles`, `parametres`, `action_logs` et `suggestions` sont présentes.
+  `supabase-migrations/20261001172633_add_dev_role_and_suggestions.sql`,
+  `supabase-migrations/20261001180800_add_suggestions_completed_status_and_author_listing.sql` et
+  `supabase-migrations/20261201161259_add_daily_sales_notes.sql`.
+- Vérifier la présence des tables définies dans `supabase-schema.sql`.
 
 ### Premier compte Dev
 
@@ -189,6 +191,8 @@ puis suivre le [guide de sauvegarde et restauration](docs/sauvegarde-base.md).
 - `GET /api/ventes` : récupération des ventes
 - `PUT /api/ventes/:id` : modification d’une vente
 - `DELETE /api/ventes/:id` : suppression d’une vente
+- `GET /api/ventes/notes/:date` renvoie la note de la date `YYYY-MM-DD` sous la forme `{ note }`.
+- `PUT /api/ventes/notes/:date` enregistre et renvoie `{ note }`. La note est partagée entre les utilisateurs connectés. Elle accepte jusqu’à 2 000 caractères et une chaîne vide permet de l’effacer.
 
 ### Rapports
 
@@ -229,6 +233,7 @@ Le fichier `supabase-schema.sql` déclare :
 - `users` : comptes, rôles, état actif, mot de passe, date de fin pour accès temporaire
 - `ventes` : en-têtes de vente avec paiement, vendeur et date
 - `vente_articles` : lignes d’articles vendus, avec quantité, prix et artisan attribué par ligne
+- `vente_notes_journalieres` contient la note partagée de chaque journée.
 - `parametres` : paramètres système, notamment les taux de commission
 - `action_logs` : journalisation des actions utilisateur et erreurs
 - `suggestions` : titre, description, auteur, dates et statut de traitement

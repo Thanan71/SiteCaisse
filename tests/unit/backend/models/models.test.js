@@ -67,6 +67,36 @@ afterEach(() => {
 })
 
 describe('models', () => {
+  it('lit la note correspondant à la date ou retourne une chaîne vide', async () => {
+    const fake = createFakeSupabase({
+      vente_notes_journalieres: [{ date_vente: '2026-07-08', note: 'À vérifier' }],
+    })
+    const { loaded, restore } = loadModels(fake)
+
+    await expect(loaded.getDailyVenteNote('2026-07-08')).resolves.toBe('À vérifier')
+    await expect(loaded.getDailyVenteNote('2026-07-09')).resolves.toBe('')
+
+    restore()
+  })
+
+  it('enregistre la note par upsert sur la date', async () => {
+    const single = vi.fn(async () => ({ data: { note: 'À vérifier' }, error: null }))
+    const select = vi.fn(() => ({ single }))
+    const upsert = vi.fn(() => ({ select }))
+    const from = vi.fn(() => ({ upsert }))
+    const { loaded, restore } = loadModels({ client: { from } })
+
+    await expect(loaded.saveDailyVenteNote('2026-07-08', 'À vérifier')).resolves.toBe('À vérifier')
+    expect(from).toHaveBeenCalledExactlyOnceWith('vente_notes_journalieres')
+    expect(upsert).toHaveBeenCalledExactlyOnceWith(
+      { date_vente: '2026-07-08', note: 'À vérifier' },
+      { onConflict: 'date_vente' },
+    )
+    expect(select).toHaveBeenCalledExactlyOnceWith('note')
+
+    restore()
+  })
+
   it('retrouve les utilisateurs, change le mot de passe et filtre les artisans actifs', async () => {
     const oldHash = bcrypt.hashSync('ancien', 10)
     const fake = createFakeSupabase({

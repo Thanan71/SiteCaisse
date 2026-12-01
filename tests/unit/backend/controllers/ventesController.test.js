@@ -11,6 +11,90 @@ afterEach(() => {
 })
 
 describe('ventesController', () => {
+  it('lit et enregistre la note partagée d’une date', async () => {
+    const { router, models, restore } = loadVentesController()
+    const params = { date: '2028-02-29' }
+    const note = 'Préparation\n  Rangement'
+
+    await expect(invokeRoute(router, 'get', '/notes/:date', { params })).resolves.toMatchObject({
+      res: { statusCode: 200, body: { note: '' } },
+    })
+
+    await expect(
+      invokeRoute(router, 'put', '/notes/:date', {
+        params,
+        body: { note: 'Préparation\r\n  Rangement' },
+      }),
+    ).resolves.toMatchObject({ res: { statusCode: 200, body: { note } } })
+    expect(models.saveDailyVenteNote).toHaveBeenLastCalledWith(params.date, note)
+
+    models.getDailyVenteNote.mockResolvedValueOnce(note)
+    await expect(invokeRoute(router, 'get', '/notes/:date', { params })).resolves.toMatchObject({
+      res: { statusCode: 200, body: { note } },
+    })
+    expect(models.getDailyVenteNote).toHaveBeenCalledWith(params.date)
+
+    await expect(
+      invokeRoute(router, 'put', '/notes/:date', { params, body: { note: '' } }),
+    ).resolves.toMatchObject({ res: { statusCode: 200, body: { note: '' } } })
+    expect(models.saveDailyVenteNote).toHaveBeenLastCalledWith(params.date, '')
+
+    restore()
+  })
+
+  it('refuse les dates et les notes invalides avant d’accéder à la base', async () => {
+    const { router, models, restore } = loadVentesController()
+
+    await expect(
+      invokeRoute(router, 'get', '/notes/:date', { params: { date: '2026-02-29' } }),
+    ).resolves.toMatchObject({ res: { statusCode: 400 } })
+    await expect(
+      invokeRoute(router, 'put', '/notes/:date', {
+        params: { date: '03-07-2026' },
+        body: { note: '' },
+      }),
+    ).resolves.toMatchObject({ res: { statusCode: 400 } })
+
+    for (const note of [undefined, null, 42, 'invalide\0', 'a'.repeat(2001)]) {
+      await expect(
+        invokeRoute(router, 'put', '/notes/:date', {
+          params: { date: '2026-07-08' },
+          body: { note },
+        }),
+      ).resolves.toMatchObject({ res: { statusCode: 400 } })
+    }
+
+    expect(models.getDailyVenteNote).not.toHaveBeenCalled()
+    expect(models.saveDailyVenteNote).not.toHaveBeenCalled()
+    restore()
+  })
+
+  it('applique l’authentification aux notes et journalise les erreurs sans leur contenu', async () => {
+    const { router, models, logger, authMiddleware, restore } = loadVentesController()
+    const params = { date: '2026-07-08' }
+    const note = 'Commentaire interne'
+
+    authMiddleware.mockImplementationOnce((_req, res) => res.status(401).json({}))
+    await expect(invokeRoute(router, 'get', '/notes/:date', { params })).resolves.toMatchObject({
+      res: { statusCode: 401 },
+    })
+    expect(models.getDailyVenteNote).not.toHaveBeenCalled()
+
+    models.saveDailyVenteNote.mockRejectedValueOnce({ code: '23514', message: note })
+    await expect(
+      invokeRoute(router, 'put', '/notes/:date', { params, body: { note } }),
+    ).resolves.toMatchObject({ res: { statusCode: 500, body: { error: 'Erreur serveur' } } })
+    expect(logger.logError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cible_id: params.date,
+        context: 'ventes.notes.update',
+        err: { code: '23514', message: 'Erreur de note journalière' },
+      }),
+    )
+
+    restore()
+  })
+
   it('liste, cree, modifie et supprime des ventes authentifiees', async () => {
     const { router, models, logger, restore } = loadVentesController({
       getAllVentes: vi.fn(async () => ({ ventes: [{ id: 10 }], pagination: { page: 2 } })),

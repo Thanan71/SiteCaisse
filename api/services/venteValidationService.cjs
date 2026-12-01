@@ -20,10 +20,35 @@ function parsePositiveInteger(value, fallback) {
 }
 
 function isValidISODate(dateString) {
-  // Format ISO: YYYY-MM-DD
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false
+  if (
+    typeof dateString !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateString) ||
+    dateString.startsWith('0000')
+  ) {
+    return false
+  }
   const date = new Date(`${dateString}T00:00:00Z`)
-  return date instanceof Date && !Number.isNaN(date.getTime())
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === dateString
+}
+
+function validateVenteDate(date) {
+  if (!isValidISODate(date)) {
+    throw new ValidationError('Date de vente invalide (format attendu: YYYY-MM-DD)')
+  }
+  return date
+}
+
+function validateDailyNotePayload(payload) {
+  const note = payload?.note
+  if (typeof note !== 'string' || note.includes('\0')) {
+    throw new ValidationError('La note doit être un texte valide')
+  }
+
+  const normalizedNote = note.replace(/\r\n?/g, '\n')
+  if ([...normalizedNote].length > 2000) {
+    throw new ValidationError('La note ne doit pas dépasser 2000 caractères')
+  }
+  return normalizedNote
 }
 
 function validateArticles(articles, { required = true } = {}) {
@@ -74,9 +99,7 @@ function validateCreateVentePayload(payload = {}) {
     throw new ValidationError('Type de paiement invalide (CB, Espece, Cheque)')
   }
 
-  if (!isValidISODate(date_vente)) {
-    throw new ValidationError('Date de vente invalide (format attendu: YYYY-MM-DD)')
-  }
+  validateVenteDate(date_vente)
 
   return { articles, type_paiement, date_vente }
 }
@@ -86,9 +109,7 @@ function validateUpdateVentePayload(payload = {}) {
 
   // Valider date_vente si elle est fournie
   if (payload.date_vente !== undefined && payload.date_vente !== null) {
-    if (!isValidISODate(payload.date_vente)) {
-      throw new ValidationError('Date de vente invalide (format attendu: YYYY-MM-DD)')
-    }
+    validateVenteDate(payload.date_vente)
   }
 
   // Valider type_paiement si fourni
@@ -114,5 +135,7 @@ module.exports = {
   ValidationError,
   parseVentesListQuery,
   validateCreateVentePayload,
+  validateDailyNotePayload,
   validateUpdateVentePayload,
+  validateVenteDate,
 }

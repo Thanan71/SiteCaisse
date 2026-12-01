@@ -57,6 +57,8 @@ export function loadVentesController(modelOverrides = {}) {
     deleteVente: vi.fn(async () => true),
     getAllArtisans: vi.fn(async () => [artisanUser]),
     getAllVentes: vi.fn(async () => ({ ventes: [], pagination: { page: 1 } })),
+    getDailyVenteNote: vi.fn(async () => ''),
+    saveDailyVenteNote: vi.fn(async (_date, note) => note),
     updateVente: vi.fn(async () => true),
     ...modelOverrides,
   }

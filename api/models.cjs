@@ -270,6 +270,28 @@ async function formatVentesWithArticles(supabase, ventes) {
   return ventes.map((vente) => formatVente(vente, articlesByVente))
 }
 
+async function getDailyVenteNote(date) {
+  const { data, error } = await getSupabase()
+    .from('vente_notes_journalieres')
+    .select('note')
+    .eq('date_vente', date)
+    .maybeSingle()
+
+  if (error) throw error
+  return data?.note ?? ''
+}
+
+async function saveDailyVenteNote(date, note) {
+  const { data, error } = await getSupabase()
+    .from('vente_notes_journalieres')
+    .upsert({ date_vente: date, note }, { onConflict: 'date_vente' })
+    .select('note')
+    .single()
+
+  if (error) throw error
+  return data.note
+}
+
 /**
  * Crée une nouvelle vente avec ses lignes d'articles.
  * @param {Array<{article: string, quantite: number, prix: number}>} articles - Liste des articles vendus.
@@ -594,6 +616,8 @@ module.exports = {
   resetUserPassword,
   getAllArtisans,
   createVente,
+  getDailyVenteNote,
+  saveDailyVenteNote,
   getAllVentes,
   getAllVentesUnpaginated,
   getVentesByArtisan,

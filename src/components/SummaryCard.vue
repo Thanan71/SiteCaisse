@@ -1,7 +1,7 @@
 <template>
   <div class="global-summary-card" :class="[variantClass]">
     <h3>{{ title }}</h3>
-    <div class="global-summary-stats">
+    <div v-if="showStats" class="global-summary-stats">
       <div class="stat">
         <span class="stat-label">Total articles</span>
         <span class="stat-value">{{ totalArticles }}</span>
@@ -27,9 +27,10 @@
         <span class="stat-value stat-value-commission">{{ formatPrice(totalCommission) }}</span>
       </div>
     </div>
-    <div v-if="commissionDetail" class="commission-detail">
+    <div v-if="showStats && commissionDetail" class="commission-detail">
       <span>{{ commissionDetail }}</span>
     </div>
+    <slot />
   </div>
 </template>
 
@@ -39,6 +40,7 @@ import { formatPrice } from '../utils/formatters'
 
 const props = defineProps({
   title: { type: String, required: true },
+  showStats: { type: Boolean, default: true },
   totalArticles: { type: Number, default: 0 },
   totalMontant: { type: Number, default: 0 },
   totalCb: { type: Number, default: 0 },

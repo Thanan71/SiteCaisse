@@ -58,6 +58,7 @@ export async function installApiMock(page, options = {}) {
       ],
     ),
     ventes: clone(options.ventes || []),
+    dailyNotes: new Map(),
     suggestions: clone(options.suggestions || []),
     suggestionFailures: options.suggestionFailures || 0,
     parametres: {
@@ -214,6 +215,16 @@ export async function installApiMock(page, options = {}) {
 
     if (method === 'GET' && path === '/api/ventes') {
       return json(createVentesList(state, url.searchParams))
+    }
+
+    if (path.startsWith('/api/ventes/notes/')) {
+      const date = path.split('/').at(-1)
+      if (method === 'GET') return json({ note: state.dailyNotes.get(date) ?? '' })
+      if (method === 'PUT') {
+        const { note } = request.postDataJSON()
+        state.dailyNotes.set(date, note)
+        return json({ note })
+      }
     }
 
     if (method === 'POST' && path === '/api/ventes') {

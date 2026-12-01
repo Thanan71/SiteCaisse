@@ -213,31 +213,32 @@
         <p>Aucune vente n'a été enregistrée pour cette journée</p>
       </div>
 
-      <div v-else>
-        <VentesTable
-          :ventes="dailyVentes"
-          :summary="dailySummary"
-          totalLabel="Total journée"
-          show-artisan
-          show-vendeur
-          show-actions
-          @edit="openEdit"
-          @delete="handleDelete"
-        />
+      <VentesTable
+        v-else
+        :ventes="dailyVentes"
+        :summary="dailySummary"
+        totalLabel="Total journée"
+        show-artisan
+        show-vendeur
+        show-actions
+        @edit="openEdit"
+        @delete="handleDelete"
+      />
 
-        <!-- Résumé du jour -->
-        <SummaryCard
-          :title="dailySummaryTitle"
-          :total-articles="dailySummary.total_articles"
-          :total-montant="dailySummary.total_montant"
-          :total-cb="dailySummary.total_cb"
-          :total-espece="dailySummary.total_espece"
-          :total-cheque="dailySummary.total_cheque"
-          :total-commission="dailySummary.commission_cb"
-          :commission-detail="dailySummary.commission_cb > 0 ? `Taux : Permanent ${dailySummary.taux_commission}%` : ''"
-          variant="warning"
-        />
-      </div>
+      <SummaryCard
+        :title="dailySummaryTitle"
+        :show-stats="!ventesStore.loading && !ventesStore.error"
+        :total-articles="dailySummary.total_articles"
+        :total-montant="dailySummary.total_montant"
+        :total-cb="dailySummary.total_cb"
+        :total-espece="dailySummary.total_espece"
+        :total-cheque="dailySummary.total_cheque"
+        :total-commission="dailySummary.commission_cb"
+        :commission-detail="dailySummary.commission_cb > 0 ? `Taux : Permanent ${dailySummary.taux_commission}%` : ''"
+        variant="warning"
+      >
+        <DailySaleNote :key="selectedDailyDate" :date="selectedDailyDate" />
+      </SummaryCard>
     </div>
     <div v-if="activeTab === 'mensuel'">
       <!-- Sélecteur de mois avec mois courant par défaut -->
@@ -323,6 +324,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
+import DailySaleNote from '../components/DailySaleNote.vue'
 import DataState from '../components/DataState.vue'
 import MonthSelector from '../components/MonthSelector.vue'
 import SummaryCard from '../components/SummaryCard.vue'
