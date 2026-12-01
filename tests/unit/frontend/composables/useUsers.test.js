@@ -211,13 +211,14 @@ describe('useUsers', () => {
     expect(users.resetResultPassword.value).toBe('')
   })
 
-  it('calcule le statut actif, archive et expire', () => {
+  it('calcule le statut actif, archivé et expiré selon le jour civil à Paris', () => {
+    vi.setSystemTime(new Date('2026-07-07T22:30:00Z'))
     const users = useUsers()
 
     expect(users.isDateFinExpired('2026-07-07')).toBe(true)
     expect(users.isDateFinExpired('2026-07-08')).toBe(false)
-    expect(users.getStatusClass({ est_actif: false })).toBe('inactive')
-    expect(users.getStatusLabel({ est_actif: false })).toBe('Archivé')
+    expect(users.getStatusClass({ est_actif: false, date_fin: '2026-07-07' })).toBe('inactive')
+    expect(users.getStatusLabel({ est_actif: false, date_fin: '2026-07-07' })).toBe('Archivé')
     expect(users.getStatusClass({ est_actif: true, date_fin: '2026-07-07' })).toBe('expired')
     expect(users.getStatusLabel({ est_actif: true, date_fin: '2026-07-07' })).toBe('Expiré')
     expect(users.getStatusClass({ est_actif: true })).toBe('active')

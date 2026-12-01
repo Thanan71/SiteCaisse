@@ -163,6 +163,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useArtisansStore } from '../store/artisans'
 import { useVentesStore } from '../store/ventes'
+import { getTodayParisDate } from '../utils/formatters'
 
 const props = defineProps({
   show: Boolean,
@@ -197,11 +198,6 @@ const emptyArticle = () => ({
   prix: '',
   artisan_id: '',
 })
-
-function getTodayParisDate() {
-  const now = new Date()
-  return now.toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }) // fr-CA donne format YYYY-MM-DD
-}
 
 const defaultForm = () => ({
   date_vente: getTodayParisDate(),

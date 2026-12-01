@@ -7,6 +7,7 @@
  */
 import { ref } from 'vue'
 import api from '../services/api'
+import { getTodayParisDate } from '../utils/formatters'
 
 /**
  * @returns {Object} État et méthodes pour la gestion des utilisateurs
@@ -423,11 +424,7 @@ export function useUsers() {
    * @returns {boolean}
    */
   function isDateFinExpired(dateFin) {
-    if (!dateFin) return false
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const fin = new Date(`${dateFin}T00:00:00`)
-    return fin < today
+    return Boolean(dateFin && dateFin < getTodayParisDate())
   }
 
   /**
@@ -447,8 +444,9 @@ export function useUsers() {
    * @returns {string}
    */
   function getStatusLabel(user) {
-    if (!user.est_actif) return 'Archivé'
-    if (isDateFinExpired(user.date_fin)) return 'Expiré'
+    const status = getStatusClass(user)
+    if (status === 'inactive') return 'Archivé'
+    if (status === 'expired') return 'Expiré'
     return 'Oui'
   }
 

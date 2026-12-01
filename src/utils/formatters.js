@@ -19,6 +19,8 @@ const monthLabels = [
   'Décembre',
 ]
 
+const parisDayFormatter = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' })
+
 export function formatDate(dateStr, fallback = '-') {
   if (!dateStr) return fallback
   const date = parseUtcDate(dateStr)
@@ -49,6 +51,10 @@ export function formatDateSimple(dateStr, fallback = '—') {
   if (!dateStr) return fallback
   const [year, month, day] = dateStr.split('-')
   return `${day}/${month}/${year}`
+}
+
+export function getTodayParisDate() {
+  return parisDayFormatter.format(new Date())
 }
 
 /**

@@ -159,14 +159,23 @@
 
       <!-- Liste des utilisateurs -->
       <div class="card users-list-card">
-        <h2>Utilisateurs ({{ users.length }})</h2>
+        <h2>Utilisateurs ({{ listedUsers.length }})</h2>
+        <TabNav
+          v-model="userStatusTab"
+          role="group"
+          aria-label="Statut des utilisateurs"
+          :tabs="[
+            { key: 'active', label: 'Actifs' },
+            { key: 'inactive', label: 'Expirés et archivés' },
+          ]"
+        />
         <div v-if="loading" class="loading">Chargement des utilisateurs...</div>
-        <div v-else-if="users.length === 0" class="empty-state">
-          Aucun utilisateur trouvé.
+        <div v-else-if="listedUsers.length === 0" class="empty-state">
+          {{ userStatusTab === 'active' ? 'Aucun utilisateur actif.' : 'Aucun utilisateur expiré ou archivé.' }}
         </div>
         <UserTable
           v-else
-          :users="users"
+          :users="listedUsers"
           :deleting-id="deletingId"
           :reactivating-id="reactivatingId"
           :extending-id="extendingId"
@@ -330,6 +339,7 @@ import { useAuthStore } from '../store/auth'
 import { formatDateSimple } from '../utils/formatters'
 
 const activePanel = ref('users')
+const userStatusTab = ref('active')
 const authStore = useAuthStore()
 
 // Utilisateurs : toute la logique métier extraite dans le composable
@@ -386,6 +396,14 @@ const {
   getStatusClass,
   getStatusLabel,
 } = useUsers()
+
+const listedUsers = computed(() =>
+  users.value.filter((user) => {
+    if (user.role === 'dev') return false
+    const isActive = getStatusClass(user) === 'active'
+    return userStatusTab.value === 'active' ? isActive : !isActive
+  }),
+)
 
 // Commissions : logique extraite dans useCommissions
 const {

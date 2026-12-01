@@ -101,13 +101,14 @@ const adminViewStubs = {
     ],
     template: `
       <section data-testid="user-table">
+        <span v-for="user in users" :key="user.id" data-testid="listed-user">{{ user.nom }}</span>
         <button type="button" data-testid="user-delete" @click="$emit('delete', users[0])">
           archiver
         </button>
         <button type="button" data-testid="user-extend" @click="$emit('extend', users[1])">
           prolonger
         </button>
-        <button type="button" data-testid="user-reactivate" @click="$emit('reactivate', users[1])">
+        <button type="button" data-testid="user-reactivate" @click="$emit('reactivate', users[0])">
           reactiver
         </button>
         <button type="button" data-testid="user-reset" @click="$emit('reset-password', users[0])">
@@ -141,7 +142,7 @@ function createUsersMock() {
     extendError: ref(''),
     extendingId: ref(null),
     fetchUsers: vi.fn(),
-    getStatusClass: vi.fn(() => 'status-active'),
+    getStatusClass: vi.fn((user) => user.status ?? 'active'),
     getStatusLabel: vi.fn(() => 'Actif'),
     handleCreateUser: vi.fn(),
     loading: ref(false),
@@ -260,6 +261,12 @@ describe('AdminView', () => {
   })
 
   it('charge les donnees admin et connecte le panneau utilisateurs', async () => {
+    const archivedUser = { id: 4, nom: 'Archivé', role: 'permanent', status: 'inactive' }
+    usersMock.users.value.push(
+      archivedUser,
+      { id: 5, nom: 'Expiré', role: 'temporaire', status: 'expired' },
+      { id: 6, nom: 'Dev', role: 'dev' },
+    )
     const wrapper = mountAdminView()
     await flushPromises()
 
@@ -267,16 +274,28 @@ describe('AdminView', () => {
     expect(commissionsMock.fetchParametres).toHaveBeenCalledTimes(1)
     expect(logsMock.fetchLogs).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('Utilisateurs (3)')
+    expect(wrapper.findAll('[data-testid="listed-user"]').map((row) => row.text())).toEqual([
+      'Alice',
+      'Bruno',
+      'Admin',
+    ])
 
     await wrapper.find('[data-testid="user-delete"]').trigger('click')
     await wrapper.find('[data-testid="user-extend"]').trigger('click')
-    await wrapper.find('[data-testid="user-reactivate"]').trigger('click')
     await wrapper.find('[data-testid="user-reset"]').trigger('click')
 
     expect(usersMock.openDeleteModal).toHaveBeenCalledWith(usersMock.users.value[0])
     expect(usersMock.openExtendModal).toHaveBeenCalledWith(usersMock.users.value[1])
-    expect(usersMock.reactivateUser).toHaveBeenCalledWith(usersMock.users.value[1])
     expect(usersMock.openResetModal).toHaveBeenCalledWith(usersMock.users.value[0])
+
+    await wrapper.get('[data-testid="tab-inactive"]').trigger('click')
+    expect(wrapper.text()).toContain('Utilisateurs (2)')
+    expect(wrapper.findAll('[data-testid="listed-user"]').map((row) => row.text())).toEqual([
+      'Archivé',
+      'Expiré',
+    ])
+    await wrapper.get('[data-testid="user-reactivate"]').trigger('click')
+    expect(usersMock.reactivateUser).toHaveBeenCalledWith(archivedUser)
   })
 
   it('separe les commissions personnalisees et connecte leurs actions', async () => {

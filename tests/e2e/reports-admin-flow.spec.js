@@ -176,3 +176,73 @@ test('gere utilisateurs, commissions et logs dans l administration', async ({ pa
   await expect(logsTable.getByText('Utilisateur créé')).toBeVisible()
   await expect(logsTable.getByText('Vente créée')).toBeHidden()
 })
+
+test('répartit les utilisateurs par statut et actualise les onglets après une action', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-07-08T12:00:00+02:00'))
+  await installApiMock(page, {
+    users: [
+      { ...connectedUser, est_actif: true },
+      { id: 2, nom: 'Luc', nom_boutique: 'Atelier Bois', role: 'permanent', est_actif: true },
+      {
+        id: 3,
+        nom: 'Emma',
+        nom_boutique: 'Atelier Textile',
+        role: 'temporaire',
+        est_actif: true,
+        date_fin: '2026-07-08',
+      },
+      {
+        id: 4,
+        nom: 'Rose',
+        nom_boutique: 'Atelier Verre',
+        role: 'temporaire',
+        est_actif: true,
+        date_fin: '2026-07-07',
+      },
+      { id: 5, nom: 'Léa', nom_boutique: 'Atelier Terre', role: 'permanent', est_actif: false },
+    ],
+  })
+  await authenticate(page)
+  await page.goto('/admin')
+
+  const usersList = page.locator('.users-list-card')
+  const activeTab = usersList.getByRole('button', { name: /^Actifs\b/ })
+  const unavailableTab = usersList.getByRole('button', { name: /^Expirés et archivés\b/ })
+  const permanentArtisan = usersList.getByRole('row', { name: /Atelier Bois/ })
+  const guestUntilToday = usersList.getByRole('row', { name: /Atelier Textile/ })
+  const expiredGuest = usersList.getByRole('row', { name: /Atelier Verre/ })
+  const archivedArtisan = usersList.getByRole('row', { name: /Atelier Terre/ })
+
+  await expect(usersList.getByRole('row', { name: /Administration/ })).toBeVisible()
+  await expect(permanentArtisan).toBeVisible()
+  await expect(guestUntilToday).toBeVisible()
+  await expect(expiredGuest).toBeHidden()
+  await expect(archivedArtisan).toBeHidden()
+
+  await permanentArtisan.getByRole('button', { name: 'Archiver', exact: true }).click()
+  await page.getByRole('button', { name: 'Archiver le compte', exact: true }).click()
+  await expect(permanentArtisan).toBeHidden()
+  await unavailableTab.click()
+
+  await expect(guestUntilToday).toBeHidden()
+  await expect(permanentArtisan.getByRole('cell', { name: 'Archivé', exact: true })).toBeVisible()
+  await expect(archivedArtisan.getByRole('cell', { name: 'Archivé', exact: true })).toBeVisible()
+  await expect(expiredGuest.getByRole('cell', { name: 'Expiré', exact: true })).toBeVisible()
+
+  await permanentArtisan.getByRole('button', { name: 'Désarchiver', exact: true }).click()
+  await expect(permanentArtisan).toBeHidden()
+  await expiredGuest.getByRole('button', { name: 'Prolonger', exact: true }).click()
+  const extendModal = page.locator('.custom-modal-content')
+  await extendModal.getByLabel('Nouvelle date de fin').fill('2026-07-09')
+  await extendModal.getByRole('button', { name: 'Prolonger', exact: true }).click()
+  await expect(expiredGuest).toBeHidden()
+  await expect(archivedArtisan).toBeVisible()
+
+  await activeTab.click()
+  await expect(permanentArtisan).toBeVisible()
+  await expect(guestUntilToday).toBeVisible()
+  await expect(expiredGuest).toBeVisible()
+  await expect(archivedArtisan).toBeHidden()
+})
