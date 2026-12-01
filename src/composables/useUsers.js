@@ -7,7 +7,7 @@
  */
 import { ref } from 'vue'
 import api from '../services/api'
-import { getTodayParisDate } from '../utils/formatters'
+import { getUserStatus as getStatusClass, isDateFinExpired } from '../utils/userStatus'
 
 /**
  * @returns {Object} État et méthodes pour la gestion des utilisateurs
@@ -416,26 +416,6 @@ export function useUsers() {
     } finally {
       resettingId.value = null
     }
-  }
-
-  /**
-   * Vérifie si la date de fin est dépassée.
-   * @param {string|null} dateFin
-   * @returns {boolean}
-   */
-  function isDateFinExpired(dateFin) {
-    return Boolean(dateFin && dateFin < getTodayParisDate())
-  }
-
-  /**
-   * Retourne la classe CSS pour le statut actif/expiré.
-   * @param {Object} user
-   * @returns {string}
-   */
-  function getStatusClass(user) {
-    if (!user.est_actif) return 'inactive'
-    if (isDateFinExpired(user.date_fin)) return 'expired'
-    return 'active'
   }
 
   /**

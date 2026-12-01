@@ -164,6 +164,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useArtisansStore } from '../store/artisans'
 import { useVentesStore } from '../store/ventes'
 import { getTodayParisDate } from '../utils/formatters'
+import { getUserStatus } from '../utils/userStatus'
 
 const props = defineProps({
   show: Boolean,
@@ -209,11 +210,7 @@ const form = reactive(defaultForm())
 
 const availableArtisans = computed(() => {
   const today = getTodayParisDate()
-  return saleArtisans.value.filter(
-    (artisan) =>
-      artisan.est_actif !== false &&
-      (artisan.role !== 'temporaire' || !artisan.date_fin || artisan.date_fin >= today),
-  )
+  return saleArtisans.value.filter((artisan) => getUserStatus(artisan, today) === 'active')
 })
 
 const availableArtisanIds = computed(

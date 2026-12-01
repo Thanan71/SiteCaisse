@@ -47,6 +47,7 @@ describe('VenteFormModal', () => {
       ...artisans,
       { id: 4, nom: 'Camille', role: 'temporaire', est_actif: true, date_fin: '2026-07-08' },
       { id: 5, nom: 'Diane', role: 'temporaire', est_actif: true, date_fin: '2026-07-09' },
+      { id: 6, nom: 'Émile', role: 'permanent', est_actif: true, date_fin: '2026-07-08' },
     ])
     const wrapper = mount(VenteFormModal, {
       props: { mode: 'create', show: true },

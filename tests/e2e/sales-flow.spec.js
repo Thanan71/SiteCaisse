@@ -18,6 +18,13 @@ const artisans = [
     est_actif: true,
     date_fin: '2026-07-07',
   },
+  {
+    id: 5,
+    nom_boutique: 'Atelier permanent expiré',
+    role: 'permanent',
+    est_actif: true,
+    date_fin: '2026-07-07',
+  },
 ]
 
 test('accède à la caisse et crée une vente avec une réponse de connexion héritée', async ({
@@ -79,7 +86,10 @@ test('filtre, modifie puis supprime une vente', async ({ page }) => {
         vendeur_nom: 'Admin E2E',
         date_vente: '2026-07-08',
         created_at: '2026-07-08T10:00:00.000Z',
-        articles: [{ id: 2, article: 'Carnet filtre', quantite: 1, prix: 15, artisan_id: 3 }],
+        articles: [
+          { id: 2, article: 'Carnet filtre', quantite: 1, prix: 15, artisan_id: 3 },
+          { id: 3, article: 'Crayon historique', quantite: 1, prix: 5, artisan_id: 4 },
+        ],
       },
     ],
   })
@@ -93,24 +103,32 @@ test('filtre, modifie puis supprime une vente', async ({ page }) => {
   await expect(page.getByText('Bol filtre')).toBeHidden()
 
   const filteredRow = page.getByRole('row', { name: /Carnet filtre/ })
-  await expect(filteredRow).toContainText('Atelier archivé')
+  await expect(filteredRow).toContainText('Atelier archivé, Atelier expiré')
   await filteredRow.getByTitle('Modifier').click()
 
   const editModal = page.locator('.modal-card')
   const artisanSelects = editModal.getByLabel('Artisan')
-  await expect(artisanSelects).toHaveValue('3')
-  await expect(artisanSelects.locator('option[value="3"]')).toHaveText('Conserver l’artisan actuel')
+  const archivedArtisanSelect = artisanSelects.nth(0)
+  const expiredArtisanSelect = artisanSelects.nth(1)
+  await expect(archivedArtisanSelect).toHaveValue('3')
+  await expect(archivedArtisanSelect.locator('option[value="3"]')).toHaveText(
+    'Conserver l’artisan actuel',
+  )
+  await expect(expiredArtisanSelect).toHaveValue('4')
+  const expiredArtisanOption = expiredArtisanSelect.locator('option[value="4"]')
+  await expect(expiredArtisanOption).toHaveText('Conserver l’artisan actuel')
+  await expect(expiredArtisanOption).toBeDisabled()
   await editModal.getByRole('button', { name: '+ Ajouter un article' }).click()
-  await expect(artisanSelects.nth(1).locator('option[value="3"]')).toHaveCount(0)
-  await editModal.getByRole('button', { name: "Supprimer l'article n°2" }).click()
-  await editModal.getByLabel("Nom de l'article").fill('Carnet modifie')
-  await editModal.getByLabel('Prix (€)').fill('18')
+  await expect(artisanSelects.nth(2).locator('option[value="3"], option[value="4"]')).toHaveCount(0)
+  await editModal.getByRole('button', { name: "Supprimer l'article n°3" }).click()
+  await editModal.getByLabel("Nom de l'article").first().fill('Carnet modifie')
+  await editModal.getByLabel('Prix (€)').first().fill('18')
   await editModal.getByRole('button', { name: 'Enregistrer' }).click()
 
   const updatedRow = page.getByRole('row', { name: /Carnet modifie/ })
-  await expect(updatedRow).toContainText('Atelier archivé')
+  await expect(updatedRow).toContainText('Atelier archivé, Atelier expiré')
   await expect(updatedRow).toContainText('Chèque')
-  await expect(updatedRow).toContainText(/18,00\s*€/)
+  await expect(updatedRow).toContainText(/23,00\s*€/)
 
   await updatedRow.getByTitle('Supprimer').click()
   await expect(page.getByRole('heading', { name: 'Supprimer la vente' })).toBeVisible()
