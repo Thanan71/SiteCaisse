@@ -91,6 +91,13 @@
                       required
                     >
                       <option value="" disabled>Choisir un artisan...</option>
+                      <option
+                        v-if="mode === 'edit' && article.artisan_id && !availableArtisanIds.has(String(article.artisan_id))"
+                        :value="article.artisan_id"
+                        disabled
+                      >
+                        Conserver l’artisan actuel
+                      </option>
                       <optgroup
                         v-if="permanentArtisans.length"
                         label="Artisans permanents"
@@ -176,6 +183,7 @@ const ventesStore = useVentesStore()
 const artisansStore = useArtisansStore()
 const loading = ref(false)
 const error = ref(null)
+const saleArtisans = ref([])
 
 const title = computed(() => (props.mode === 'edit' ? 'Modifier la vente' : 'Ajouter une vente'))
 const submitLabel = computed(() => (props.mode === 'edit' ? 'Enregistrer' : 'Ajouter la vente'))
@@ -203,14 +211,27 @@ const defaultForm = () => ({
 
 const form = reactive(defaultForm())
 
-const artisans = computed(() => artisansStore.artisans || [])
+const availableArtisans = computed(() => {
+  const today = getTodayParisDate()
+  return saleArtisans.value.filter(
+    (artisan) =>
+      artisan.est_actif !== false &&
+      (artisan.role !== 'temporaire' || !artisan.date_fin || artisan.date_fin >= today),
+  )
+})
+
+const availableArtisanIds = computed(
+  () => new Set(availableArtisans.value.map((artisan) => String(artisan.id))),
+)
 
 const permanentArtisans = computed(() =>
-  sortArtisansByBoutique(artisans.value.filter((artisan) => artisan.role === 'permanent')),
+  sortArtisansByBoutique(availableArtisans.value.filter((artisan) => artisan.role === 'permanent')),
 )
 
 const guestArtisans = computed(() =>
-  sortArtisansByBoutique(artisans.value.filter((artisan) => artisan.role === 'temporaire')),
+  sortArtisansByBoutique(
+    availableArtisans.value.filter((artisan) => artisan.role === 'temporaire'),
+  ),
 )
 
 const totalQuantity = computed(() =>
@@ -236,14 +257,25 @@ const formattedTotal = computed(() =>
 
 watch(
   () => props.show,
-  async (isOpen) => {
+  async (isOpen, _wasOpen, onCleanup) => {
+    saleArtisans.value = []
     if (!isOpen) {
       resetForm()
       return
     }
 
     hydrateForm()
-    await fetchArtisansIfNeeded()
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
+
+    try {
+      const artisans = await artisansStore.fetchSaleArtisans()
+      if (!cancelled) saleArtisans.value = artisans
+    } catch {
+      if (!cancelled) error.value = 'Erreur lors du chargement des artisans'
+    }
   },
   { immediate: true },
 )
@@ -272,14 +304,9 @@ function sortArtisansByBoutique(items) {
   )
 }
 
-function isActiveArtisan(artisan) {
-  return artisan.est_actif !== false
-}
-
 function getArtisanOptionLabel(artisan) {
   const guestLabel = artisan.role === 'temporaire' ? ' (Invité)' : ''
-  const archivedLabel = isActiveArtisan(artisan) ? '' : ' — archivé'
-  return `${getArtisanBoutiqueLabel(artisan)}${guestLabel}${archivedLabel}`
+  return `${getArtisanBoutiqueLabel(artisan)}${guestLabel}`
 }
 
 function hydrateForm() {
@@ -303,14 +330,6 @@ function hydrateForm() {
 function resetForm() {
   Object.assign(form, defaultForm())
   error.value = null
-}
-
-async function fetchArtisansIfNeeded() {
-  try {
-    await artisansStore.fetchSaleArtisans()
-  } catch (err) {
-    error.value = 'Erreur lors du chargement des artisans'
-  }
 }
 
 async function addArticle() {

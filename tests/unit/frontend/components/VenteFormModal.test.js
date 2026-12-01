@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import VenteFormModal from '../../../../src/components/VenteFormModal.vue'
 import { artisansFixture, ventesFixture } from '../../fixtures/salesFixtures'
 
 const artisansStoreMock = vi.hoisted(() => ({
-  artisans: [],
   fetchSaleArtisans: vi.fn(async () => []),
 }))
 
@@ -27,7 +26,6 @@ const artisans = artisansFixture
 const ventes = ventesFixture
 
 beforeEach(() => {
-  artisansStoreMock.artisans = artisans
   artisansStoreMock.fetchSaleArtisans.mockClear()
   artisansStoreMock.fetchSaleArtisans.mockResolvedValue(artisans)
 
@@ -37,8 +35,19 @@ beforeEach(() => {
   ventesStoreMock.updateVente.mockResolvedValue(true)
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('VenteFormModal', () => {
-  it('affiche tous les artisans, y compris les comptes archivés', async () => {
+  it('propose seulement les artisans disponibles au jour courant à Paris', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-08T22:30:00Z'))
+    artisansStoreMock.fetchSaleArtisans.mockResolvedValueOnce([
+      ...artisans,
+      { id: 4, nom: 'Camille', role: 'temporaire', est_actif: true, date_fin: '2026-07-08' },
+      { id: 5, nom: 'Diane', role: 'temporaire', est_actif: true, date_fin: '2026-07-09' },
+    ])
     const wrapper = mount(VenteFormModal, {
       props: { mode: 'create', show: true },
     })
@@ -50,12 +59,10 @@ describe('VenteFormModal', () => {
 
     expect(artisansStoreMock.fetchSaleArtisans).toHaveBeenCalledOnce()
     expect(groupLabels).toEqual(['Artisans permanents', 'Invités'])
-    expect(optionLabels).toContain('Atelier Alice')
-    expect(optionLabels).toContain('Boutique Bruno (Invité) — archivé')
-    expect(optionLabels).not.toContain('Atelier Alice (Permanent)')
+    expect(optionLabels).toEqual(['Choisir un artisan...', 'Atelier Alice', 'Diane (Invité)'])
 
-    await select.setValue('3')
-    expect(select.element.value).toBe('3')
+    await select.setValue('5')
+    expect(select.element.value).toBe('5')
     expect(wrapper.find('.artisan-select-hint').text()).toContain('(Invité)')
   })
 
@@ -91,6 +98,13 @@ describe('VenteFormModal', () => {
     })
     await flushPromises()
     expect(editWrapper.text()).toContain('Modifier la vente')
+
+    expect(editWrapper.find('#edit-vente-article-artisan-0 option[value="3"]').exists()).toBe(false)
+    const historicalSelect = editWrapper.get('#edit-vente-article-artisan-1')
+    expect(historicalSelect.element.value).toBe('3')
+    const historicalOption = historicalSelect.get('option[value="3"]')
+    expect(historicalOption.text()).toBe('Conserver l’artisan actuel')
+    expect(historicalOption.element.disabled).toBe(true)
 
     await editWrapper.find('form').trigger('submit')
     await flushPromises()

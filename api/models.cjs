@@ -160,18 +160,19 @@ async function updatePassword(id, newPassword) {
 
 /**
  * Récupère les artisans ayant un rôle permanent ou temporaire.
- * Par défaut, seuls les comptes actifs sont retournés pour les formulaires de vente.
- * Les rapports demandent aussi les comptes archivés afin de conserver les noms historiques.
+ * Les comptes archivés peuvent être inclus afin de conserver les noms historiques.
  * @param {Object} [options]
  * @param {boolean} [options.includeInactive=false] - Inclut les comptes désactivés.
+ * @param {boolean} [options.includeEndDate=false] - Inclut la date de fin d’accès.
  * @returns {Promise<Array>} Tableau des artisans (id, nom, nom_boutique, role, statut, commission personnalisée).
  */
-async function getAllArtisans({ includeInactive = false } = {}) {
+async function getAllArtisans({ includeInactive = false, includeEndDate = false } = {}) {
   const supabase = getSupabase()
+  const columns = 'id, nom, nom_boutique, role, est_actif, commission_cb_personnalisee'
   return fetchAllRows((selectOptions) => {
     let query = supabase
       .from('users')
-      .select('id, nom, nom_boutique, role, est_actif, commission_cb_personnalisee', selectOptions)
+      .select(includeEndDate ? `${columns}, date_fin` : columns, selectOptions)
       .in('role', ['permanent', 'temporaire'])
       .order('nom', { ascending: true })
       .order('id', { ascending: true })

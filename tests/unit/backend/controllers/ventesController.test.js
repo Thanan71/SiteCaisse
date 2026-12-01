@@ -19,7 +19,10 @@ describe('ventesController', () => {
     await expect(invokeRoute(router, 'get', '/artisans')).resolves.toMatchObject({
       res: { statusCode: 200, body: [artisanUser] },
     })
-    expect(models.getAllArtisans).toHaveBeenCalledWith({ includeInactive: true })
+    expect(models.getAllArtisans).toHaveBeenCalledWith({
+      includeInactive: true,
+      includeEndDate: true,
+    })
 
     await expect(
       invokeRoute(router, 'get', '/', {

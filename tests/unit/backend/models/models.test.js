@@ -110,6 +110,13 @@ describe('models', () => {
       expect.objectContaining({ id: 1, nom_boutique: 'Atelier Alice' }),
     ])
     await expect(loaded.getAllArtisans({ includeInactive: true })).resolves.toHaveLength(2)
+    const callsBefore = fake.calls.length
+    await expect(
+      loaded.getAllArtisans({ includeInactive: true, includeEndDate: true }),
+    ).resolves.toHaveLength(2)
+    expect(fake.calls.slice(callsBefore)).toContainEqual(
+      expect.objectContaining({ method: 'select', columns: expect.stringContaining('date_fin') }),
+    )
 
     restore()
   })

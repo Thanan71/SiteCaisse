@@ -46,9 +46,10 @@ describe('artisans store', () => {
       ],
     })
 
-    await store.fetchSaleArtisans()
+    const saleArtisans = await store.fetchSaleArtisans()
 
     expect(api.get).toHaveBeenLastCalledWith('/api/ventes/artisans')
     expect(store.artisans).toHaveLength(2)
+    expect(saleArtisans).toEqual(store.artisans)
   })
 })

@@ -73,9 +73,8 @@ export const useArtisansStore = defineStore('artisans', {
     },
 
     /**
-     * Récupère la liste complète des artisans pour la saisie des ventes.
-     * Contrairement aux rapports, cette liste n'est pas limitée à l'artisan connecté.
-     * @returns {Promise<void>}
+     * Charge l’annuaire des artisans pour la saisie et l’affichage des ventes.
+     * @returns {Promise<Array>} Liste reçue du serveur.
      */
     async fetchSaleArtisans() {
       this.loading = true
@@ -83,6 +82,7 @@ export const useArtisansStore = defineStore('artisans', {
       try {
         const response = await api.get('/api/ventes/artisans')
         this.artisans = response.data
+        return response.data
       } catch (error) {
         this.error = error.response?.data?.error || 'Erreur lors du chargement des artisans'
         throw error

@@ -1,10 +1,30 @@
 import { expect, test } from '@playwright/test'
 import { installApiMock, loginThroughUi } from './helpers/mockApi'
 
+const artisans = [
+  { id: 1, nom_boutique: 'Atelier Marcel', role: 'permanent', est_actif: true },
+  {
+    id: 2,
+    nom_boutique: 'Atelier Emma',
+    role: 'temporaire',
+    est_actif: true,
+    date_fin: '2026-07-08',
+  },
+  { id: 3, nom_boutique: 'Atelier archivé', role: 'permanent', est_actif: false },
+  {
+    id: 4,
+    nom_boutique: 'Atelier expiré',
+    role: 'temporaire',
+    est_actif: true,
+    date_fin: '2026-07-07',
+  },
+]
+
 test('accède à la caisse et crée une vente avec une réponse de connexion héritée', async ({
   page,
 }) => {
-  await installApiMock(page, { legacyPasswordChangeRequired: true })
+  await page.clock.setFixedTime(new Date('2026-07-08T10:00:00Z'))
+  await installApiMock(page, { artisans, legacyPasswordChangeRequired: true })
 
   await page.goto('/')
   await expect(page).toHaveURL(/\/login$/)
@@ -17,6 +37,10 @@ test('accède à la caisse et crée une vente avec une réponse de connexion hé
   await page.getByRole('button', { name: '+ Ajouter une vente' }).click()
   const modal = page.locator('.modal-card')
   await expect(modal.getByRole('heading', { name: 'Ajouter une vente' })).toBeVisible()
+  await expect(modal.getByLabel('Artisan').locator('option[value]:not([value=""])')).toHaveText([
+    'Atelier Marcel',
+    'Atelier Emma (Invité)',
+  ])
 
   await modal.getByLabel('Type de paiement').selectOption('CB')
   await modal.getByLabel("Nom de l'article").fill('Bol test E2E')
@@ -37,7 +61,9 @@ test('accède à la caisse et crée une vente avec une réponse de connexion hé
 })
 
 test('filtre, modifie puis supprime une vente', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-07-09T10:00:00Z'))
   await installApiMock(page, {
+    artisans,
     ventes: [
       {
         id: 10,
@@ -53,7 +79,7 @@ test('filtre, modifie puis supprime une vente', async ({ page }) => {
         vendeur_nom: 'Admin E2E',
         date_vente: '2026-07-08',
         created_at: '2026-07-08T10:00:00.000Z',
-        articles: [{ id: 2, article: 'Carnet filtre', quantite: 1, prix: 15, artisan_id: 2 }],
+        articles: [{ id: 2, article: 'Carnet filtre', quantite: 1, prix: 15, artisan_id: 3 }],
       },
     ],
   })
@@ -67,14 +93,22 @@ test('filtre, modifie puis supprime une vente', async ({ page }) => {
   await expect(page.getByText('Bol filtre')).toBeHidden()
 
   const filteredRow = page.getByRole('row', { name: /Carnet filtre/ })
+  await expect(filteredRow).toContainText('Atelier archivé')
   await filteredRow.getByTitle('Modifier').click()
 
   const editModal = page.locator('.modal-card')
+  const artisanSelects = editModal.getByLabel('Artisan')
+  await expect(artisanSelects).toHaveValue('3')
+  await expect(artisanSelects.locator('option[value="3"]')).toHaveText('Conserver l’artisan actuel')
+  await editModal.getByRole('button', { name: '+ Ajouter un article' }).click()
+  await expect(artisanSelects.nth(1).locator('option[value="3"]')).toHaveCount(0)
+  await editModal.getByRole('button', { name: "Supprimer l'article n°2" }).click()
   await editModal.getByLabel("Nom de l'article").fill('Carnet modifie')
   await editModal.getByLabel('Prix (€)').fill('18')
   await editModal.getByRole('button', { name: 'Enregistrer' }).click()
 
   const updatedRow = page.getByRole('row', { name: /Carnet modifie/ })
+  await expect(updatedRow).toContainText('Atelier archivé')
   await expect(updatedRow).toContainText('Chèque')
   await expect(updatedRow).toContainText(/18,00\s*€/)
 

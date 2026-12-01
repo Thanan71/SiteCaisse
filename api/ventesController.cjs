@@ -33,15 +33,14 @@ function sendValidationError(err, res) {
 }
 
 /**
- * Récupère tous les artisans disponibles pour la saisie d'une vente.
- * Cette route est volontairement distincte des rapports : tout utilisateur authentifié
- * peut sélectionner n'importe quel artisan, y compris un compte archivé.
+ * Récupère l’annuaire des artisans pour la saisie et l’affichage des ventes.
+ * Le statut et la date de fin permettent de filtrer les choix dans le formulaire.
  * @route GET /api/ventes/artisans
  * @returns {Array<Object>} Liste complète des artisans.
  */
 router.get('/artisans', async (req, res) => {
   try {
-    res.json(await getAllArtisans({ includeInactive: true }))
+    res.json(await getAllArtisans({ includeInactive: true, includeEndDate: true }))
   } catch (err) {
     console.error('GET ventes artisans error:', err)
     await logError({
