@@ -48,6 +48,7 @@ function createResponse() {
     statusCode: 200,
   }
 
+  res.set = vi.fn(() => res)
   res.status = vi.fn((statusCode) => {
     res.statusCode = statusCode
     return res

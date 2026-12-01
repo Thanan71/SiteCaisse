@@ -56,6 +56,7 @@ async function sendDailyNoteError(err, req, res, context) {
 }
 
 router.get('/notes/:date', async (req, res) => {
+  res.set('Cache-Control', 'no-store')
   try {
     const date = validateVenteDate(req.params.date)
     const note = await getDailyVenteNote(date)
@@ -66,6 +67,7 @@ router.get('/notes/:date', async (req, res) => {
 })
 
 router.put('/notes/:date', async (req, res) => {
+  res.set('Cache-Control', 'no-store')
   try {
     const date = validateVenteDate(req.params.date)
     const note = validateDailyNotePayload(req.body)

@@ -16,9 +16,9 @@ describe('ventesController', () => {
     const params = { date: '2028-02-29' }
     const note = 'Préparation\n  Rangement'
 
-    await expect(invokeRoute(router, 'get', '/notes/:date', { params })).resolves.toMatchObject({
-      res: { statusCode: 200, body: { note: '' } },
-    })
+    const { res } = await invokeRoute(router, 'get', '/notes/:date', { params })
+    expect(res).toMatchObject({ statusCode: 200, body: { note: '' } })
+    expect(res.set).toHaveBeenCalledWith('Cache-Control', 'no-store')
 
     await expect(
       invokeRoute(router, 'put', '/notes/:date', {

@@ -53,7 +53,8 @@ const url = computed(() => `/api/ventes/notes/${encodeURIComponent(props.date)}`
 
 const tooLong = computed(() => Array.from(draft.value).length > 2000)
 const canSave = computed(
-  () => savedNote.value !== null && !saving.value && !tooLong.value && draft.value !== savedNote.value,
+  () =>
+    savedNote.value !== null && !saving.value && !tooLong.value && draft.value !== savedNote.value,
 )
 const feedback = computed(() => {
   if (loading.value) return 'Chargement de la note...'
