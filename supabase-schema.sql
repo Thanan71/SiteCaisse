@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS vente_articles (
   artisan_id INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.vente_recuperations_especes (
+  vente_id INTEGER NOT NULL REFERENCES public.ventes(id) ON DELETE CASCADE,
+  artisan_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  recupere_le TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (vente_id, artisan_id)
+);
+
 CREATE TABLE IF NOT EXISTS parametres (
   id SERIAL PRIMARY KEY,
   cle TEXT UNIQUE NOT NULL CHECK (length(btrim(cle)) > 0),
@@ -102,6 +109,55 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION public.set_vente_argent_recupere(
+  p_vente_id INTEGER,
+  p_artisan_id INTEGER,
+  p_recupere BOOLEAN
+) RETURNS BOOLEAN
+LANGUAGE plpgsql
+STRICT
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  paiement TEXT;
+BEGIN
+  SELECT type_paiement INTO paiement
+  FROM public.ventes
+  WHERE id = p_vente_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'Vente introuvable';
+  END IF;
+
+  IF paiement IS DISTINCT FROM 'Espece' THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'La vente doit être payée en espèces';
+  END IF;
+
+  PERFORM 1
+  FROM public.vente_articles
+  WHERE vente_id = p_vente_id AND artisan_id = p_artisan_id
+  LIMIT 1
+  FOR SHARE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'Part artisan introuvable';
+  END IF;
+
+  IF p_recupere THEN
+    INSERT INTO public.vente_recuperations_especes (vente_id, artisan_id)
+    VALUES (p_vente_id, p_artisan_id)
+    ON CONFLICT (vente_id, artisan_id) DO NOTHING;
+  ELSE
+    DELETE FROM public.vente_recuperations_especes
+    WHERE vente_id = p_vente_id AND artisan_id = p_artisan_id;
+  END IF;
+
+  RETURN p_recupere;
+END;
+$$;
+
 DROP TRIGGER IF EXISTS trg_parametres_updated_at ON parametres;
 CREATE TRIGGER trg_parametres_updated_at
 BEFORE UPDATE ON parametres
@@ -120,6 +176,8 @@ CREATE INDEX IF NOT EXISTS idx_ventes_type_paiement ON ventes(type_paiement);
 CREATE INDEX IF NOT EXISTS idx_ventes_vendeur_id ON ventes(vendeur_id);
 CREATE INDEX IF NOT EXISTS idx_vente_articles_vente_id ON vente_articles(vente_id);
 CREATE INDEX IF NOT EXISTS idx_vente_articles_artisan_id ON vente_articles(artisan_id);
+CREATE INDEX IF NOT EXISTS idx_vente_recuperations_especes_artisan_id
+ON public.vente_recuperations_especes (artisan_id);
 CREATE INDEX IF NOT EXISTS idx_action_logs_created_at ON action_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_action_logs_action ON action_logs(action);
 CREATE INDEX IF NOT EXISTS idx_action_logs_cible_type ON action_logs(cible_type);
@@ -140,6 +198,15 @@ GRANT USAGE, SELECT ON SEQUENCE users_id_seq, suggestions_id_seq TO service_role
 ALTER TABLE public.vente_notes_journalieres ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.vente_notes_journalieres FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.vente_notes_journalieres TO service_role;
+ALTER TABLE public.vente_recuperations_especes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.vente_recuperations_especes FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, INSERT, DELETE ON TABLE public.vente_recuperations_especes TO service_role;
+-- Les verrous de ligne de la fonction exigent un droit UPDATE sur une colonne.
+GRANT SELECT (id, type_paiement), UPDATE (id) ON TABLE public.ventes TO service_role;
+GRANT SELECT (vente_id, artisan_id), UPDATE (id) ON TABLE public.vente_articles TO service_role;
+REVOKE ALL ON FUNCTION public.set_vente_argent_recupere(INTEGER, INTEGER, BOOLEAN)
+FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.set_vente_argent_recupere(INTEGER, INTEGER, BOOLEAN) TO service_role;
 ALTER TABLE ventes DISABLE ROW LEVEL SECURITY;
 ALTER TABLE vente_articles DISABLE ROW LEVEL SECURITY;
 ALTER TABLE parametres DISABLE ROW LEVEL SECURITY;

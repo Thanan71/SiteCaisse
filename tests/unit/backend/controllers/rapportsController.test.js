@@ -10,7 +10,99 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const cashRecoveryPath = '/ventes/:venteId/artisans/:artisanId/argent-recupere'
+const cashRecoveryParams = { venteId: '23', artisanId: '2' }
+
 describe('rapportsController', () => {
+  it.each([
+    ['permanent', 2, true, 200],
+    ['temporaire', 2, true, 200],
+    ['permanent', 3, true, 403],
+    ['temporaire', 2, false, 403],
+    ['admin', 2, true, 403],
+    ['dev', 2, true, 403],
+    ['admin', 1, false, 200],
+    ['dev', 1, false, 200],
+    ['autre', 2, true, 403],
+    ['autre', 2, false, 403],
+  ])('contrôle le rôle %s, le compte %s et le statut demandé %s', async (role, id, recovered, status) => {
+    const { router, cashRecoveryService, logger, restore } = loadRapportsController()
+    const user = { id, role }
+    const body = { argent_recupere: recovered }
+
+    try {
+      const { res } = await invokeRoute(router, 'patch', cashRecoveryPath, {
+        user,
+        params: cashRecoveryParams,
+        body,
+      })
+      expect(res.statusCode).toBe(status)
+      if (status === 403) {
+        expect(cashRecoveryService.setCashRecoveryStatus).not.toHaveBeenCalled()
+        expect(logger.logAction).not.toHaveBeenCalled()
+        return
+      }
+
+      expect(res.body).toEqual(body)
+      expect(cashRecoveryService.setCashRecoveryStatus).toHaveBeenCalledExactlyOnceWith(
+        23,
+        2,
+        recovered,
+      )
+      expect(logger.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user,
+          action: recovered ? 'vente.argent_recupere' : 'vente.argent_recupere_annule',
+          cible_type: 'vente',
+          cible_id: 23,
+          details: { artisan_id: 2 },
+        }),
+      )
+    } finally {
+      restore()
+    }
+  })
+
+  it('refuse les identifiants invalides et exige un statut booléen', async () => {
+    const { router, cashRecoveryService, restore } = loadRapportsController()
+    try {
+      for (const [params, body] of [
+        [{ ...cashRecoveryParams, venteId: '23abc' }, { argent_recupere: true }],
+        [{ ...cashRecoveryParams, artisanId: '2147483648' }, { argent_recupere: true }],
+        [cashRecoveryParams, { argent_recupere: 'true' }],
+        [cashRecoveryParams, {}],
+      ]) {
+        await expect(
+          invokeRoute(router, 'patch', cashRecoveryPath, { params, body }),
+        ).resolves.toMatchObject({ res: { statusCode: 400 } })
+      }
+      expect(cashRecoveryService.setCashRecoveryStatus).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  it.each([
+    ['P0002', 404],
+    ['22023', 400],
+    ['PGRST202', 503],
+    ['XX000', 500],
+  ])('traduit une erreur RPC %s en code HTTP %s', async (code, statusCode) => {
+    const { router, cashRecoveryService, logger, restore } = loadRapportsController()
+    cashRecoveryService.setCashRecoveryStatus.mockRejectedValueOnce({ code })
+    try {
+      await expect(
+        invokeRoute(router, 'patch', cashRecoveryPath, {
+          params: cashRecoveryParams,
+          body: { argent_recupere: true },
+        }),
+      ).resolves.toMatchObject({ res: { statusCode } })
+      expect(logger.logAction).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
   it('accorde au dev les rapports globaux et ceux de tous les artisans', async () => {
     const developer = { id: 10, nom: 'Dev', role: 'dev' }
     const rapport = {

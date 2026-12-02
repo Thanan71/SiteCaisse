@@ -11,6 +11,7 @@ const {
   getVentesByArtisan,
   getVentesByMonth,
 } = require('../models.cjs')
+const { getCashRecoveryStatuses, withCashRecoveryStatuses } = require('./cashRecoveryService.cjs')
 const {
   ajouterCommissionsAuxGroupes,
   ajouterCommissionAUnArtisan,
@@ -33,12 +34,15 @@ async function getCommissionRates() {
   }
 }
 
-function withGroupCommissions(data, rates) {
+function withGroupCommissions(data, rates, cashStatuses) {
   const { groupesAvecCommissions, totalGlobalCB, totalGlobalCommission } =
     ajouterCommissionsAuxGroupes(data.groupes, rates.tauxPermanent, rates.tauxTemporaire)
 
   return {
-    groupes: groupesAvecCommissions,
+    groupes: groupesAvecCommissions.map((groupe) => ({
+      ...groupe,
+      ventes: withCashRecoveryStatuses(groupe.ventes, groupe.artisan_id, cashStatuses),
+    })),
     total: {
       ...data.total,
       total_cb: totalGlobalCB,
@@ -50,25 +54,17 @@ function withGroupCommissions(data, rates) {
 
 async function getRapportGlobal() {
   const [data, rates] = await Promise.all([getAllVentesGroupedByArtisan(), getCommissionRates()])
-  return withGroupCommissions(data, rates)
+  const cashStatuses = await getCashRecoveryStatuses(data.groupes)
+  return withGroupCommissions(data, rates, cashStatuses)
 }
 
 async function getRapportMensuel() {
   const [data, rates] = await Promise.all([getAllVentesGroupedByMonth(), getCommissionRates()])
 
+  const cashStatuses = await getCashRecoveryStatuses(data.mois.flatMap((month) => month.groupes))
   const mois = data.mois.map((month) => {
-    const { groupesAvecCommissions, totalGlobalCB, totalGlobalCommission } =
-      ajouterCommissionsAuxGroupes(month.groupes, rates.tauxPermanent, rates.tauxTemporaire)
-
-    return {
-      ...month,
-      groupes: groupesAvecCommissions,
-      total: {
-        ...month.total,
-        total_cb: totalGlobalCB,
-        total_commission: totalGlobalCommission,
-      },
-    }
+    const { groupes, total } = withGroupCommissions(month, rates, cashStatuses)
+    return { ...month, groupes, total }
   })
 
   return {
@@ -80,7 +76,8 @@ async function getRapportMensuel() {
 
 async function getRapportParMois(mois) {
   const [data, rates] = await Promise.all([getVentesByMonth(mois), getCommissionRates()])
-  return withGroupCommissions(data, rates)
+  const cashStatuses = await getCashRecoveryStatuses(data.groupes)
+  return withGroupCommissions(data, rates, cashStatuses)
 }
 
 async function getRapportArtisan(artisanId) {
@@ -91,9 +88,12 @@ async function getRapportArtisan(artisanId) {
   ])
 
   const artisan = artisans.find((item) => Number(item.id) === Number(artisanId))
+  const cashStatuses = await getCashRecoveryStatuses([
+    { artisan_id: artisanId, ventes: data.ventes },
+  ])
 
   return ajouterCommissionAUnArtisan(
-    data,
+    { ...data, ventes: withCashRecoveryStatuses(data.ventes, artisanId, cashStatuses) },
     artisan?.role || 'permanent',
     rates.tauxPermanent,
     rates.tauxTemporaire,

@@ -58,6 +58,7 @@ export async function installApiMock(page, options = {}) {
       ],
     ),
     ventes: clone(options.ventes || []),
+    argentRecupere: new Map(),
     dailyNotes: new Map(),
     suggestions: clone(options.suggestions || []),
     suggestionFailures: options.suggestionFailures || 0,
@@ -99,6 +100,7 @@ export async function installApiMock(page, options = {}) {
     const url = new URL(request.url())
     const path = url.pathname
     const method = request.method()
+    const isAdmin = ['admin', 'dev'].includes(state.user.role)
     const json = (body, status = 200) =>
       route.fulfill({
         status,
@@ -122,7 +124,7 @@ export async function installApiMock(page, options = {}) {
       return json(state.user)
     }
 
-    if (path.startsWith('/api/admin/') && !['admin', 'dev'].includes(state.user.role)) {
+    if (path.startsWith('/api/admin/') && !isAdmin) {
       return json({ error: 'Accès réservé aux administrateurs' }, 403)
     }
 
@@ -196,20 +198,64 @@ export async function installApiMock(page, options = {}) {
     }
 
     if (method === 'GET' && path === '/api/rapports/artisans') {
-      return json(state.artisans)
+      return json(
+        isAdmin ? state.artisans : state.artisans.filter(({ id }) => id === state.user.id),
+      )
     }
 
     if (method === 'GET' && path === '/api/rapports') {
+      if (!isAdmin) return json({ error: 'Accès réservé aux administrateurs' }, 403)
       return json(createRapportGlobal(state))
     }
 
     if (method === 'GET' && path.startsWith('/api/rapports/mensuel/')) {
       const mois = path.split('/').at(-1)
-      return json(createRapportGlobal(state, { mois }))
+      const rapport = createRapportGlobal(state, {
+        mois,
+        artisanId: isAdmin ? null : state.user.id,
+      })
+      return json(
+        isAdmin ? rapport : { ...rapport, total: rapport.groupes[0]?.summary ?? rapport.total },
+      )
+    }
+
+    const cashCollectionRoute = path.match(
+      /^\/api\/rapports\/ventes\/(\d+)\/artisans\/(\d+)\/argent-recupere$/,
+    )
+    if (method === 'PATCH' && cashCollectionRoute) {
+      const venteId = Number(cashCollectionRoute[1])
+      const artisanId = Number(cashCollectionRoute[2])
+      const { argent_recupere } = request.postDataJSON()
+      if (typeof argent_recupere !== 'boolean') {
+        return json({ error: 'Identifiants ou statut de récupération invalides' }, 400)
+      }
+
+      const canConfirm =
+        ['permanent', 'temporaire'].includes(state.user.role) && Number(state.user.id) === artisanId
+      if (argent_recupere && !canConfirm) {
+        return json({ error: 'Seul l’artisan concerné peut confirmer la récupération' }, 403)
+      }
+      if (!argent_recupere && !isAdmin) {
+        return json({ error: 'Seul un administrateur peut annuler la récupération' }, 403)
+      }
+
+      const vente = state.ventes.find(({ id }) => id === venteId)
+      if (vente && vente.type_paiement !== 'Espece') {
+        return json({ error: 'La récupération concerne les ventes en espèces' }, 400)
+      }
+      if (!vente?.articles.some(({ artisan_id }) => artisan_id === artisanId)) {
+        return json({ error: 'Vente ou part de l’artisan introuvable' }, 404)
+      }
+
+      state.argentRecupere.set(`${venteId}:${artisanId}`, argent_recupere)
+      return json({ argent_recupere })
     }
 
     if (method === 'GET' && path.startsWith('/api/rapports/')) {
       const artisanId = Number(path.split('/').at(-1))
+      if (!isAdmin && artisanId !== state.user.id) {
+        return json({ error: 'Vous ne pouvez consulter que votre propre rapport' }, 403)
+      }
       return json(createRapportArtisan(state, artisanId))
     }
 
@@ -383,9 +429,9 @@ export async function authenticate(page, user = connectedUser) {
   }, user)
 }
 
-export async function loginThroughUi(page) {
+export async function loginThroughUi(page, nomBoutique = connectedUser.nom_boutique) {
   await page.goto('/login')
-  await page.getByLabel('Artisan').fill('Administration')
+  await page.getByLabel('Artisan').fill(nomBoutique)
   await page.getByLabel('Mot de passe').fill('password123')
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await page.waitForURL('/')
@@ -415,11 +461,12 @@ function createVentesList(state, searchParams) {
   }
 }
 
-function createRapportGlobal(state, { mois = null } = {}) {
+function createRapportGlobal(state, { mois = null, artisanId = null } = {}) {
   const ventes = mois
     ? state.ventes.filter((vente) => vente.date_vente?.startsWith(mois))
     : state.ventes
   const groupes = state.artisans
+    .filter((artisan) => artisanId === null || Number(artisan.id) === Number(artisanId))
     .map((artisan) => {
       const rapport = createRapportArtisan({ ...state, ventes }, artisan.id)
       return {
@@ -458,6 +505,10 @@ function createRapportArtisan(state, artisanId) {
   const ventes = state.ventes
     .map((vente) => ({
       ...vente,
+      artisan_id: Number(artisanId),
+      ...(vente.type_paiement === 'Espece' && {
+        argent_recupere: state.argentRecupere.get(`${vente.id}:${artisanId}`) ?? false,
+      }),
       articles: vente.articles.filter(
         (article) => Number(article.artisan_id) === Number(artisanId),
       ),

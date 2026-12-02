@@ -88,4 +88,55 @@ describe('rapports store', () => {
     })
     expect(store.error).toBe('Rapport KO')
   })
+
+  it('met à jour uniquement la part visée dans les trois rapports', async () => {
+    const store = useRapportsStore()
+    const share = (artisan_id) => ({
+      id: 10,
+      artisan_id,
+      type_paiement: 'Espece',
+      argent_recupere: false,
+    })
+    const groups = () => [2, 3].map((id) => ({ artisan_id: id, ventes: [share(id)] }))
+    store.allRapports = groups()
+    store.rapportMois = { groupes: groups() }
+    store.ventesArtisan = [share(2)]
+    const { promise, resolve } = Promise.withResolvers()
+    api.patch.mockReturnValueOnce(promise)
+
+    const update = store.updateCashRecovery(10, 2, true)
+    expect(store.isCashRecoveryPending(10, 2)).toBe(true)
+    expect(store.isCashRecoveryPending(10, 3)).toBe(false)
+    await store.updateCashRecovery(10, 2, true)
+    expect(api.patch).toHaveBeenCalledOnce()
+
+    resolve({ data: { argent_recupere: true } })
+    await update
+    expect(store.isCashRecoveryPending(10, 2)).toBe(false)
+    expect(store.ventesArtisan[0].argent_recupere).toBe(true)
+    for (const groupes of [store.allRapports, store.rapportMois.groupes]) {
+      expect(groupes.map((groupe) => groupe.ventes[0].argent_recupere)).toEqual([true, false])
+    }
+  })
+
+  it('relit un rapport dont la lecture a chevauché une confirmation', async () => {
+    const store = useRapportsStore()
+    const response = (recovered) => ({
+      data: {
+        ventes: [{ id: 10, artisan_id: 2, type_paiement: 'Espece', argent_recupere: recovered }],
+        summary: { total_articles: 1 },
+      },
+    })
+    const { promise, resolve } = Promise.withResolvers()
+    api.get.mockReturnValueOnce(promise).mockResolvedValueOnce(response(true))
+    api.patch.mockResolvedValueOnce({ data: { argent_recupere: true } })
+
+    const load = store.fetchVentesByArtisan(2)
+    await store.updateCashRecovery(10, 2, true)
+    resolve(response(false))
+    await load
+
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(store.ventesArtisan[0].argent_recupere).toBe(true)
+  })
 })

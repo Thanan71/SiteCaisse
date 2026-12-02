@@ -7,11 +7,17 @@
       :total-label="totalLabel"
       quantity-label="Total Qté"
       compact-articles
-    />
+      extra-column-label="Argent récupéré"
+    >
+      <template #extra-cell="{ vente }">
+        <CashRecoveryAction :key="`${vente.id}:${vente.artisan_id}`" :vente="vente" />
+      </template>
+    </VentesTable>
   </div>
 </template>
 
 <script setup>
+import CashRecoveryAction from './CashRecoveryAction.vue'
 import VentesTable from './VentesTable.vue'
 
 defineProps({

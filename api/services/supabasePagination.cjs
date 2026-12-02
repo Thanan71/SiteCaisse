@@ -1,7 +1,7 @@
 /**
  * Charge un ensemble ordonné sans dépendre du plafond de lignes configuré côté API.
  * createQuery doit recréer la requête et lui appliquer les options de select reçues.
- * Le tri doit être déterministe et inclure une clé unique (id).
+ * Le tri doit être déterministe et inclure la clé unique indiquée par getRowId.
  * Les requêtes successives ne constituent pas un instantané transactionnel.
  */
 const PAGE_SIZE = 1000
@@ -12,7 +12,10 @@ function assertExactCount(count) {
   }
 }
 
-async function fetchAllRows(createQuery, { offset = 0, limit = Infinity, total } = {}) {
+async function fetchAllRows(
+  createQuery,
+  { offset = 0, limit = Infinity, total, getRowId = (row) => row.id } = {},
+) {
   const rows = []
   const seenIds = new Set()
   let expectedTotal = total
@@ -41,7 +44,7 @@ async function fetchAllRows(createQuery, { offset = 0, limit = Infinity, total }
     }
 
     for (const row of data) {
-      const id = String(row.id)
+      const id = String(getRowId(row))
       if (seenIds.has(id)) {
         throw new Error('Chargement Supabase incohérent : une ligne a été reçue plusieurs fois')
       }

@@ -27,6 +27,7 @@ SiteCaisse est une application de caisse et gestion des ventes pour artisans, co
 - Note partagée avec enregistrement automatique dans le résumé des ventes de chaque journée
 - Filtrage par date et type de paiement
 - Vue synthétique des ventes mensuelles et rapports
+- Confirmation par l’artisan de la récupération de sa part sur une vente en espèces, annulable par un Admin ou un Dev
 - Interface d’administration accessible aux admins et aux Dev
 - Boîte à idées pour tous les utilisateurs connectés, consultation et traitement réservés aux Dev
 - Création et réinitialisation des mots de passe depuis l’administration
@@ -94,8 +95,9 @@ PORT=3001
 - Pour une nouvelle base, exécuter `supabase-schema.sql` depuis l’éditeur SQL du dashboard Supabase.
 - Pour une base existante, appliquer les migrations 001 à 011 dans l'ordre, puis
   `supabase-migrations/20261001172633_add_dev_role_and_suggestions.sql`,
-  `supabase-migrations/20261001180800_add_suggestions_completed_status_and_author_listing.sql` et
-  `supabase-migrations/20261201161259_add_daily_sales_notes.sql`.
+  `supabase-migrations/20261001180800_add_suggestions_completed_status_and_author_listing.sql`,
+  `supabase-migrations/20261201161259_add_daily_sales_notes.sql` et
+  `supabase-migrations/20261202162155_add_cash_recoveries.sql`.
 - Vérifier la présence des tables définies dans `supabase-schema.sql`.
 
 ### Premier compte Dev
@@ -198,6 +200,8 @@ puis suivre le [guide de sauvegarde et restauration](docs/sauvegarde-base.md).
 
 - `GET /api/rapports` : rapports globaux et mensuels
 - `GET /api/rapports/mois` : rapports par mois
+- `PATCH /api/rapports/ventes/:venteId/artisans/:artisanId/argent-recupere` reçoit et renvoie `{ argent_recupere }`.
+  Seul l’artisan concerné peut confirmer sa part (`true`). Les admins et Dev peuvent annuler la confirmation (`false`).
 
 ### Administration
 
@@ -234,6 +238,7 @@ Le fichier `supabase-schema.sql` déclare :
 - `ventes` : en-têtes de vente avec paiement, vendeur et date
 - `vente_articles` : lignes d’articles vendus, avec quantité, prix et artisan attribué par ligne
 - `vente_notes_journalieres` contient la note partagée de chaque journée.
+- `vente_recuperations_especes` contient une confirmation par vente et par artisan.
 - `parametres` : paramètres système, notamment les taux de commission
 - `action_logs` : journalisation des actions utilisateur et erreurs
 - `suggestions` : titre, description, auteur, dates et statut de traitement

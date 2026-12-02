@@ -11,6 +11,7 @@
           <th>Paiement</th>
           <th v-if="showVendeur">Vendeur</th>
           <th v-if="showActions">Actions</th>
+          <th v-if="extraColumnLabel">{{ extraColumnLabel }}</th>
         </tr>
       </thead>
       <tbody>
@@ -55,6 +56,9 @@
             <button class="btn-icon" title="Supprimer" @click="$emit('delete', vente.id)">
               🗑️
             </button>
+          </td>
+          <td v-if="extraColumnLabel">
+            <slot name="extra-cell" :vente="vente" />
           </td>
         </tr>
       </tbody>
@@ -126,6 +130,10 @@ const props = defineProps({
     type: String,
     default: 'Total articles',
   },
+  extraColumnLabel: {
+    type: String,
+    default: '',
+  },
 })
 
 defineEmits(['edit', 'delete'])
@@ -166,6 +174,7 @@ const columnCount = computed(() => {
   if (props.showArtisan) count += 1
   if (props.showVendeur) count += 1
   if (props.showActions) count += 1
+  if (props.extraColumnLabel) count += 1
   return count
 })
 
@@ -178,7 +187,7 @@ const summaryLabelColspan = computed(() => {
 const summaryTrailingColspan = computed(() =>
   Math.max(0, columnCount.value - summaryLabelColspan.value - 2),
 )
-const commissionLabelColspan = computed(() => Math.max(1, columnCount.value - 1))
+const commissionLabelColspan = computed(() => columnCount.value - (props.extraColumnLabel ? 2 : 1))
 const commissionTrailingColspan = computed(() =>
   Math.max(0, columnCount.value - commissionLabelColspan.value - 1),
 )

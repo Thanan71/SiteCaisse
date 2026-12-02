@@ -8,6 +8,7 @@
 const express = require('express')
 const { getAllArtisans } = require('./models.cjs')
 const { authMiddleware } = require('./authController.cjs')
+const { setCashRecoveryStatus } = require('./services/cashRecoveryService.cjs')
 const { isAdminRole } = require('./services/permissionService.cjs')
 const {
   getRapportArtisan,
@@ -15,7 +16,7 @@ const {
   getRapportMensuel,
   getRapportParMois,
 } = require('./services/rapportService.cjs')
-const { logError } = require('./services/loggerService.cjs')
+const { logAction, logError } = require('./services/loggerService.cjs')
 
 const router = express.Router()
 
@@ -27,6 +28,12 @@ function isAdmin(user) {
 
 function canAccessArtisan(user, artisanId) {
   return isAdmin(user) || Number(user?.id) === Number(artisanId)
+}
+
+function parseResourceId(value) {
+  if (!/^\d+$/.test(value)) return null
+  const id = Number(value)
+  return id > 0 && id <= 2147483647 ? id : null
 }
 
 function filterRapportToArtisan(rapport, artisanId) {
@@ -45,6 +52,60 @@ function filterRapportToArtisan(rapport, artisanId) {
     },
   }
 }
+
+router.patch('/ventes/:venteId/artisans/:artisanId/argent-recupere', async (req, res) => {
+  const venteId = parseResourceId(req.params.venteId)
+  const artisanId = parseResourceId(req.params.artisanId)
+  const recovered = req.body?.argent_recupere
+
+  if (!venteId || !artisanId || typeof recovered !== 'boolean') {
+    return res.status(400).json({ error: 'Identifiants ou statut de récupération invalides' })
+  }
+
+  const user = req.user
+  const ownShare = ['permanent', 'temporaire'].includes(user.role) && Number(user.id) === artisanId
+  if (recovered ? !ownShare : !isAdmin(user)) {
+    const error = recovered
+      ? 'Seul l’artisan concerné peut confirmer la récupération'
+      : 'Seul un administrateur peut annuler la récupération'
+    return res.status(403).json({ error })
+  }
+
+  try {
+    const argent_recupere = await setCashRecoveryStatus(venteId, artisanId, recovered)
+    await logAction({
+      user,
+      action: recovered ? 'vente.argent_recupere' : 'vente.argent_recupere_annule',
+      cible_type: 'vente',
+      cible_id: venteId,
+      details: { artisan_id: artisanId },
+      req,
+    })
+    res.json({ argent_recupere })
+  } catch (err) {
+    if (err.code === 'P0002') {
+      return res.status(404).json({ error: 'Vente ou part de l’artisan introuvable' })
+    }
+    if (err.code === '22023') {
+      return res.status(400).json({ error: 'La récupération concerne les ventes en espèces' })
+    }
+    if (['PGRST202', 'PGRST205', '42883', '42P01'].includes(err.code)) {
+      return res.status(503).json({ error: 'Suivi des espèces indisponible' })
+    }
+
+    console.error('PATCH vente argent récupéré error:', err)
+    await logError({
+      user,
+      err,
+      context: 'rapports.ventes.argent_recupere',
+      cible_type: 'vente',
+      cible_id: venteId,
+      details: { artisan_id: artisanId },
+      req,
+    })
+    res.status(500).json({ error: 'Erreur serveur' })
+  }
+})
 
 /**
  * Récupère les ventes de tous les artisans groupées par artisan.

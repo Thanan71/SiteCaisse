@@ -22,6 +22,8 @@
           <option value="vente.create">Vente créée</option>
           <option value="vente.update">Vente modifiée</option>
           <option value="vente.delete">Vente supprimée</option>
+          <option value="vente.argent_recupere">Récupération d’espèces confirmée</option>
+          <option value="vente.argent_recupere_annule">Confirmation de récupération annulée</option>
           <option value="user.create">Utilisateur créé</option>
           <option value="user.deactivate">Utilisateur archivé</option>
           <option value="user.reactivate">Utilisateur désarchivé</option>
@@ -110,6 +112,8 @@ const LABELS_ACTION = {
   'vente.create': 'Vente créée',
   'vente.update': 'Vente modifiée',
   'vente.delete': 'Vente supprimée',
+  'vente.argent_recupere': 'Récupération d’espèces confirmée',
+  'vente.argent_recupere_annule': 'Confirmation de récupération annulée',
   'user.create': 'Utilisateur créé',
   'user.deactivate': 'Utilisateur archivé',
   'user.reactivate': 'Utilisateur désarchivé',

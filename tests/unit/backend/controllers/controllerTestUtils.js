@@ -85,15 +85,27 @@ export function loadRapportsController(serviceOverrides = {}, modelOverrides = {
     getRapportParMois: vi.fn(async () => ({ groupes: [], total: {} })),
     ...serviceOverrides,
   }
+  const cashRecoveryService = {
+    setCashRecoveryStatus: vi.fn(async (_venteId, _artisanId, recovered) => recovered),
+  }
   const logger = createLoggerMocks()
   const { loaded, restore } = loadCjsWithMocks('api/rapportsController.cjs', {
     'api/authController.cjs': { authMiddleware },
     'api/models.cjs': models,
+    'api/services/cashRecoveryService.cjs': cashRecoveryService,
     'api/services/loggerService.cjs': logger,
     'api/services/rapportService.cjs': rapportService,
   })
 
-  return { router: loaded, authMiddleware, models, rapportService, logger, restore }
+  return {
+    router: loaded,
+    authMiddleware,
+    models,
+    rapportService,
+    cashRecoveryService,
+    logger,
+    restore,
+  }
 }
 
 export function loadAdminController(

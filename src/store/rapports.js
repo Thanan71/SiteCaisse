@@ -9,6 +9,21 @@ import api from '../services/api'
 import { exportVentesToExcel } from '../services/excelService'
 import { summarizePayments } from '../utils/sales'
 
+function cashRecoveryKey(venteId, artisanId) {
+  return `${Number(venteId)}:${Number(artisanId)}`
+}
+
+async function loadReportData(store, url, apply) {
+  // Une lecture commencée avant une écriture peut encore contenir l’ancien statut.
+  let version
+  let response
+  do {
+    version = store.cashRecoveryVersion
+    response = await api.get(url)
+  } while (version !== store.cashRecoveryVersion)
+  apply(response.data)
+}
+
 export const useRapportsStore = defineStore('rapports', {
   state: () => ({
     /** @property {number|null} selectedArtisanId - ID de l'artisan sélectionné. */
@@ -33,14 +48,52 @@ export const useRapportsStore = defineStore('rapports', {
     rapportMois: null,
     /** @property {boolean} loadingMois - Indicateur de chargement pour un mois spécifique. */
     loadingMois: false,
+    pendingCashRecoveries: {},
+    cashRecoveryVersion: 0,
   }),
 
   getters: {
     monthlyPaymentTotals: (state) =>
       summarizePayments((state.rapportMois?.groupes ?? []).flatMap((groupe) => groupe.ventes)),
+    isCashRecoveryPending: (state) => (venteId, artisanId) =>
+      Boolean(state.pendingCashRecoveries[cashRecoveryKey(venteId, artisanId)]),
   },
 
   actions: {
+    async updateCashRecovery(venteId, artisanId, recovered) {
+      const key = cashRecoveryKey(venteId, artisanId)
+      if (this.pendingCashRecoveries[key]) return
+
+      this.pendingCashRecoveries[key] = true
+      try {
+        const { data } = await api.patch(
+          `/api/rapports/ventes/${Number(venteId)}/artisans/${Number(artisanId)}/argent-recupere`,
+          { argent_recupere: recovered },
+        )
+        if (typeof data?.argent_recupere !== 'boolean') {
+          throw new TypeError('Réponse de confirmation invalide')
+        }
+
+        this.cashRecoveryVersion += 1
+        const updateShare = (ventes) => {
+          const share = ventes?.find(
+            (vente) =>
+              vente.type_paiement === 'Espece' &&
+              cashRecoveryKey(vente.id, vente.artisan_id) === key,
+          )
+          if (share) share.argent_recupere = data.argent_recupere
+        }
+
+        updateShare(this.ventesArtisan)
+        for (const groupes of [this.allRapports, this.rapportMois?.groupes ?? []]) {
+          const groupe = groupes.find((group) => Number(group.artisan_id) === Number(artisanId))
+          updateShare(groupe?.ventes)
+        }
+      } finally {
+        delete this.pendingCashRecoveries[key]
+      }
+    },
+
     /**
      * Récupère les ventes de tous les artisans groupées par artisan.
      * @returns {Promise<void>}
@@ -49,10 +102,11 @@ export const useRapportsStore = defineStore('rapports', {
       this.loadingAll = true
       this.error = null
       try {
-        const response = await api.get('/api/rapports')
-        this.allRapports = response.data.groupes
-        this.totalGlobal = response.data.total
-        this.totalAllParams = response.data.parametres || null
+        await loadReportData(this, '/api/rapports', (data) => {
+          this.allRapports = data.groupes
+          this.totalGlobal = data.total
+          this.totalAllParams = data.parametres || null
+        })
       } catch (error) {
         this.error = error.response?.data?.error || 'Erreur lors du chargement des rapports'
         throw error
@@ -71,9 +125,10 @@ export const useRapportsStore = defineStore('rapports', {
       this.error = null
       this.selectedArtisanId = id
       try {
-        const response = await api.get(`/api/rapports/${id}`)
-        this.ventesArtisan = response.data.ventes
-        this.summary = response.data.summary
+        await loadReportData(this, `/api/rapports/${id}`, (data) => {
+          this.ventesArtisan = data.ventes
+          this.summary = data.summary
+        })
       } catch (error) {
         this.error = error.response?.data?.error || 'Erreur lors du chargement du rapport'
         throw error
@@ -101,8 +156,9 @@ export const useRapportsStore = defineStore('rapports', {
       this.loadingMois = true
       this.error = null
       try {
-        const response = await api.get(`/api/rapports/mensuel/${mois}`)
-        this.rapportMois = response.data
+        await loadReportData(this, `/api/rapports/mensuel/${mois}`, (data) => {
+          this.rapportMois = data
+        })
       } catch (error) {
         this.error = error.response?.data?.error || 'Erreur lors du chargement du rapport mensuel'
         throw error

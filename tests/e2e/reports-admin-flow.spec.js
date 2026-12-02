@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { authenticate, connectedUser, installApiMock } from './helpers/mockApi'
+import { authenticate, connectedUser, installApiMock, loginThroughUi } from './helpers/mockApi'
 
 const ventesRapport = [
   {
@@ -46,6 +46,85 @@ test('navigue dans les rapports globaux, artisan et mensuels', async ({ page }) 
   await expect(
     page.getByRole('heading', { name: /Rapport mensuel - Emma \(Juillet 2026\)/ }),
   ).toBeVisible()
+})
+
+test('confirme puis annule la récupération des espèces par part artisan', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-07-08T10:00:00Z'))
+  const permanent = { id: 11, nom: 'Camille', nom_boutique: 'Atelier Céramique', role: 'permanent' }
+  const invite = { id: 12, nom: 'Sacha', nom_boutique: 'Atelier Textile', role: 'temporaire' }
+  const state = await installApiMock(page, {
+    artisans: [permanent, invite],
+    ventes: [
+      {
+        id: 30,
+        type_paiement: 'Espece',
+        date_vente: '2026-07-08',
+        created_at: '2026-07-08T10:00:00Z',
+        articles: [
+          {
+            id: 1,
+            article: 'Bol payé en espèces',
+            quantite: 1,
+            prix: 12,
+            artisan_id: permanent.id,
+          },
+          { id: 2, article: 'Sac payé en espèces', quantite: 1, prix: 18, artisan_id: invite.id },
+        ],
+      },
+      {
+        id: 31,
+        type_paiement: 'CB',
+        date_vente: '2026-07-08',
+        created_at: '2026-07-08T09:00:00Z',
+        articles: [
+          {
+            id: 3,
+            article: 'Tasse payée par carte',
+            quantite: 1,
+            prix: 7,
+            artisan_id: permanent.id,
+          },
+        ],
+      },
+    ],
+  })
+
+  const openReportAs = async (user) => {
+    state.user = user
+    await loginThroughUi(page, user.nom_boutique)
+    await page.goto('/rapports')
+  }
+  const permanentCashRow = page.getByRole('row', { name: /Bol payé en espèces/ })
+  const inviteCashRow = page.getByRole('row', { name: /Sac payé en espèces/ })
+  const cardRow = page.getByRole('row', { name: /Tasse payée par carte/ })
+  const cashRecoveryLabel = { name: 'Argent récupéré', exact: true }
+  const undoButton = { name: 'Annuler la confirmation', exact: true }
+
+  await openReportAs(permanent)
+  await expect(page.getByRole('columnheader', cashRecoveryLabel)).toBeVisible()
+  await expect(inviteCashRow).toBeHidden()
+  await expect(cardRow.getByRole('cell', { name: '—', exact: true })).toBeVisible()
+  await expect(cardRow.getByRole('button', cashRecoveryLabel)).toHaveCount(0)
+  await permanentCashRow.getByRole('button', cashRecoveryLabel).click()
+  await expect(permanentCashRow.getByText('Récupéré', { exact: true })).toBeVisible()
+  await expect(permanentCashRow.getByRole('button', undoButton)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Déconnexion', exact: true }).click()
+  await openReportAs(invite)
+  await page.getByRole('button', { name: /Par mois/ }).click()
+  await expect(permanentCashRow).toBeHidden()
+  await expect(inviteCashRow.getByText('À récupérer', { exact: true })).toBeVisible()
+  await inviteCashRow.getByRole('button', cashRecoveryLabel).click()
+  await expect(inviteCashRow.getByText('Récupéré', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Déconnexion', exact: true }).click()
+  await openReportAs(connectedUser)
+  await expect(permanentCashRow.getByText('Récupéré', { exact: true })).toBeVisible()
+  await expect(inviteCashRow.getByText('Récupéré', { exact: true })).toBeVisible()
+  await permanentCashRow.getByRole('button', undoButton).click()
+  await expect(permanentCashRow.getByText('À récupérer', { exact: true })).toBeVisible()
+  await expect(inviteCashRow.getByText('Récupéré', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', cashRecoveryLabel)).toHaveCount(0)
 })
 
 for (const scenario of [
